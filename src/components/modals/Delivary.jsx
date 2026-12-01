@@ -19,7 +19,7 @@ import {
     updateDeliveryStatus,
     updateTrackingDetails,
     deleteDelivery
-} from "../../redux/slices/commonSlice";
+} from "../../redux/slices/deliverySlice";
 
 const statusList = [
     "Ordered",

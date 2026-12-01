@@ -3,6 +3,12 @@ import { useNavigate } from "react-router-dom";
 
 import { money } from "../../data/products.js";
 
+
+import {
+  returnOrder
+} from "../../redux/slices/commonSlice.jsx";
+
+
 import {
   Heart,
   X,
@@ -16,9 +22,14 @@ import {
 import {
   Wishlist,
   pastOrders,
-  getDeliveryByOrderId,
   cartList,
 } from "../../redux/slices/commonSlice.jsx";
+
+
+
+import {
+  getDeliveryByOrderId,
+} from "../../redux/slices/deliverySlice.jsx";
 
 import { toast } from "sonner";
 
@@ -44,7 +55,6 @@ const deliveryStatusStyle = {
 };
 
 
-// FIX: single source of truth for the return form
 const initialReturnForm = {
   productIndex: "",
   detailIndex: "",
@@ -339,8 +349,6 @@ export default function WishlistModal({
 
 
 
-
-  // FIX: debug `return` removed; payload is built from the corrected returnForm
   const handleReturn = async (e) => {
     e.preventDefault();
 
@@ -397,51 +405,10 @@ export default function WishlistModal({
 
 
     try {
-      
+
       setReturnLoading(true);
-
       const token = localStorage.getItem("token");
-
-      const API_URL = import.meta.env.VITE_API_URL;
-
-      if (!API_URL) {
-        throw new Error("VITE_API_URL is not configured");
-      }
-
-      const response = await fetch(
-        `${API_URL}/returns/create-return`,
-        {
-          method: "POST",
-
-          headers: {
-            "Content-Type": "application/json",
-
-            ...(token
-              ? {
-                Authorization: `Bearer ${token}`,
-              }
-              : {}),
-          },
-
-          credentials: "include",
-
-          body: JSON.stringify(payload),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || result?.status !== true) {
-        throw new Error(
-          result?.message ||
-          "Unable to submit return request"
-        );
-      }
-
-      toast.success(
-        result.message ||
-        "Return request submitted successfully"
-      );
+      const response = await dispatch(returnOrder(payload)).unwrap();
 
       setShowReturnModal(false);
       setSelectedReturnOrder(null);
