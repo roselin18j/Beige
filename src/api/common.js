@@ -10,6 +10,19 @@ export const commonApi = {
     );
   },
 
+  productReviews: async (productId) => {
+    return ApiRequest.get(
+      `${env.api_base_url}${env.user_end_point}/products/${encodeURIComponent(productId)}/reviews`,
+    );
+  },
+
+  submitProductReview: async (productId, payload) => {
+    return ApiRequest.post(
+      `${env.api_base_url}${env.user_end_point}/products/${encodeURIComponent(productId)}/reviews`,
+      payload,
+    );
+  },
+
   Wishlist: async (payload) => {
     return ApiRequest.post(
       `${env.api_base_url}${env.user_end_point}/Wishlist`,
