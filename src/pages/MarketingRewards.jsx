@@ -122,7 +122,13 @@ export default function MarketingRewards() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {rewards.offers.map((offer) => (
                 <article key={offer._id} className="rounded-2xl border border-[#e9e1d6] bg-white p-5 shadow-sm">
-                  <span className="rounded-full bg-[#eaf2e9] px-3 py-1 text-xs font-semibold text-[#55744e]">Applied automatically</span>
+                  <span className="rounded-full bg-[#eaf2e9] px-3 py-1 text-xs font-semibold text-[#55744e]">
+                    {offer.offerType === "BUNDLE"
+                      ? "LookAI bundle price"
+                      : offer.target === "SKINAI_ROUTINE"
+                        ? "Automatic SkinAI discount"
+                        : "Automatic offer"}
+                  </span>
                   <h3 className="mt-4 text-lg font-semibold">{offer.name}</h3>
                   {offer.description && <p className="mt-1 text-sm leading-5 text-[#786b5c]">{offer.description}</p>}
                   <p className="mt-4 font-serif text-2xl text-[#6f533b]">{offerBenefit(offer)}</p>
@@ -139,6 +145,11 @@ export default function MarketingRewards() {
                   {offer.offerType === "BUNDLE" && offer.bundleProducts?.length > 0 && (
                     <p className="mt-3 text-xs text-[#786b5c]">
                       Includes: {offer.bundleProducts.map((product) => product.productname || "Product").join(", ")}
+                    </p>
+                  )}
+                  {offer.target === "PRODUCTS" && offer.applicableProducts?.length > 0 && (
+                    <p className="mt-3 text-xs text-[#786b5c]">
+                      Selected products: {offer.applicableProducts.map((product) => product.productname || "Product").join(", ")}
                     </p>
                   )}
                   <button type="button" onClick={() => {
