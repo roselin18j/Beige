@@ -19,6 +19,7 @@ export default function VerifyOTP() {
     name,
     email,
     password,
+    referralCode,
     type
   } = location.state || {};
 
@@ -112,6 +113,7 @@ export default function VerifyOTP() {
         name,
         email,
         password,
+        referralCode,
         type,
         otp: otpValue,
 

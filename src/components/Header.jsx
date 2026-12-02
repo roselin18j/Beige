@@ -136,6 +136,10 @@ export default function Header() {
             <UserRound size={20} strokeWidth={1.5} />
           </button>
 
+          <Link to="/rewards" className="hidden rounded-full border border-line px-3 py-2 text-xs font-medium text-mocha transition hover:bg-cream sm:inline-flex">
+            Offers &amp; rewards
+          </Link>
+
 
           <span className="hidden sm:inline max-md:hidden" onClick={() => navigate("/login")} >Login / Register</span>
 
@@ -251,6 +255,14 @@ export default function Header() {
             ))}
 
             <div className="mt-6 space-y-3">
+              <Link
+                to="/rewards"
+                onClick={closeMenu}
+                className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
+              >
+                Coupons, offers &amp; referrals
+              </Link>
+
               <button
                 type="button"
                 onClick={() => openModal("skinTest")}

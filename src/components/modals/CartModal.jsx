@@ -7,6 +7,9 @@ import {
   ShoppingBag,
   ArrowRight,
   X,
+  Tag,
+  Check,
+  LoaderCircle,
 } from "lucide-react";
 
 import { money, FREE_SHIPPING_THRESHOLD } from "../../data/products.js";
@@ -20,6 +23,7 @@ import {
   verifyPayment,
 } from "../../redux/slices/commonSlice.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
+import { commonApi } from "../../api/common.js";
 
 const loadRazorpay = () => {
   return new Promise((resolve) => {
@@ -47,6 +51,9 @@ export default function CartModal() {
   const [cartProducts, setCartProducts] = useState([]);
   const [needAddress, setNeedAddress] = useState(false);
   const [addr, setAddr] = useState({ name: "", mobile: "", address: "" });
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
@@ -61,7 +68,7 @@ export default function CartModal() {
       .filter((item) => item && item.productid)
       .map((item) => {
         const product = item.productid;
-        const price = Number(product.final_price || product.price || 0);
+        const price = Number(product.discount_price || product.final_price || product.price || 0);
 
         return {
           key: item._id,
@@ -107,9 +114,53 @@ export default function CartModal() {
       setCartProducts(
         (res?.data?.product || []).filter((i) => i && i.productid)
       );
+      const savedCode = res?.data?.promoCode;
+      if (savedCode) {
+        setCouponCode(savedCode);
+        try {
+          const quote = await commonApi.applyCoupon({ code: savedCode });
+          setAppliedCoupon(quote?.data || null);
+        } catch (couponError) {
+          setAppliedCoupon(null);
+          toast.error(couponError?.message || "Your saved coupon is no longer valid. Remove it to continue.");
+        }
+      } else {
+        setCouponCode("");
+        setAppliedCoupon(null);
+      }
     } catch (error) {
       console.log("error", error);
       toast.error(error?.message || "Unable to fetch cart");
+    }
+  };
+
+  const clearCoupon = async (quiet = false) => {
+    if (!appliedCoupon && !couponCode) return;
+    try {
+      await commonApi.applyCoupon({ code: "" });
+      setAppliedCoupon(null);
+      setCouponCode("");
+    } catch (error) {
+      if (!quiet) toast.error(error?.message || "Unable to remove coupon");
+    }
+  };
+
+  const applyCoupon = async () => {
+    const code = couponCode.trim().toUpperCase();
+    if (!code) {
+      toast.error("Enter a coupon code");
+      return;
+    }
+    setCouponLoading(true);
+    try {
+      const response = await commonApi.applyCoupon({ code });
+      setAppliedCoupon(response?.data || null);
+      setCouponCode(response?.data?.coupon?.code || code);
+      toast.success(response?.message || "Coupon applied");
+    } catch (error) {
+      toast.error(error?.message || "This coupon could not be applied");
+    } finally {
+      setCouponLoading(false);
     }
   };
 
@@ -136,6 +187,7 @@ export default function CartModal() {
       const res = await dispatch(cartList(payload)).unwrap();
 
       if (res?.status === true || res?.success === true) {
+        await clearCoupon(true);
         setCartProducts((prev) => prev.filter((p) => p._id !== item._id));
         onBagCountChange?.();
         toast.success("Product removed from cart");
@@ -149,7 +201,8 @@ export default function CartModal() {
   /* ------------------------------------------------------------------
      Quantity change (updates local list so the UI reflects it)
   ------------------------------------------------------------------ */
-  const handleQuantity = (key, nextQty) => {
+  const handleQuantity = async (key, nextQty) => {
+    await clearCoupon(true);
     setCartProducts((prev) =>
       prev.map((p) => (p._id === key ? { ...p, quantity: nextQty } : p))
     );
@@ -219,18 +272,18 @@ export default function CartModal() {
         return;
       }
 
-      const totalAmount = lines.reduce(
+      const subtotal = lines.reduce(
         (total, item) => total + item.variant.price * item.qty,
         0
       );
 
-      if (totalAmount <= 0) {
+      if (subtotal <= 0) {
         toast.error("Invalid payment amount");
         return;
       }
 
       const orderResponse = await dispatch(
-        createOrder({ amount: totalAmount, userId: userData.id })
+        createOrder({ deliveryAddress })
       ).unwrap();
 
       // Works whether unwrap() returns the full body {success, data}
@@ -243,6 +296,9 @@ export default function CartModal() {
         toast.error(orderResponse?.message || "Unable to create payment order");
         return;
       }
+
+      const checkout = rpOrder.checkout || appliedCoupon || {};
+      setAppliedCoupon(checkout.totalAmount ? checkout : null);
 
       const options = {
         key: import.meta.env.VITE_RAZORPAY_KEY_ID,
@@ -280,15 +336,15 @@ export default function CartModal() {
               delivery_Address: deliveryAddress,
 
               productStatus: "Ordered",
-              shippingCharge: 0,
-              gstPercentage: 0,
-              totalDiscount: 0,
-              subtotal: totalAmount,
-              taxAmount: 0,
+              shippingCharge: Number(checkout.shippingCharge || 0),
+              gstPercentage: Number(checkout.gstPercentage || 0),
+              totalDiscount: Number(checkout.discountAmount || 0),
+              subtotal: Number(checkout.subtotal || subtotal),
+              taxAmount: Number(checkout.taxAmount || 0),
               barcode: "",
-              couponDiscount: 0,
-              couponDiscountAmount: 0,
-              promoCode: "",
+              couponDiscount: Number(checkout.couponDiscount || 0),
+              couponDiscountAmount: Number(checkout.discountAmount || 0),
+              promoCode: checkout.coupon?.code || checkout.promoCode || "",
               deliveryDate: null,
             };
 
@@ -408,6 +464,7 @@ export default function CartModal() {
   const remaining = Math.max(FREE_SHIPPING_THRESHOLD - subtotal, 0);
 
   const progress = Math.min((subtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
+  const displayedTotal = appliedCoupon?.totalAmount ?? subtotal;
 
   const inputCls =
     "w-full rounded-md border border-line px-3 py-2 text-[12px] outline-none focus:border-mocha";
@@ -553,6 +610,38 @@ export default function CartModal() {
       </div>
 
       <footer className="shrink-0 border-t border-line bg-[#fcfaf6] px-6 pb-5 pt-4 max-[768px]:px-3 max-[768px]:pt-4">
+        <div className="mb-4 rounded-lg border border-line bg-white p-3">
+          <label htmlFor="cart-coupon-code" className="mb-2 flex items-center gap-2 text-[12px] font-medium text-ink">
+            <Tag size={14} className="text-mocha" /> Coupon code
+          </label>
+          {appliedCoupon?.coupon ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-green-700">
+                <Check size={15} />
+                <span className="truncate"><b>{appliedCoupon.coupon.code}</b> applied · saved {money(appliedCoupon.discountAmount)}</span>
+              </div>
+              <button type="button" onClick={() => clearCoupon()} disabled={couponLoading} className="shrink-0 text-xs text-rose underline">Remove</button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                id="cart-coupon-code"
+                type="text"
+                value={couponCode}
+                onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
+                onKeyDown={(event) => event.key === "Enter" && (event.preventDefault(), applyCoupon())}
+                placeholder="Enter code"
+                className="min-w-0 flex-1 rounded-md border border-line px-3 py-2 text-[12px] uppercase outline-none focus:border-mocha"
+                disabled={couponLoading}
+              />
+              <button type="button" onClick={applyCoupon} disabled={couponLoading} className="inline-flex min-w-20 items-center justify-center gap-1 rounded-md bg-mocha px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
+                {couponLoading ? <LoaderCircle size={14} className="animate-spin" /> : "Apply"}
+              </button>
+              {couponCode && <button type="button" onClick={() => clearCoupon()} disabled={couponLoading} className="text-xs text-rose underline">Remove</button>}
+            </div>
+          )}
+        </div>
+
         <div className="space-y-2 text-[12px]">
           <div className="flex items-center justify-between text-muted">
             <span>Subtotal</span>
@@ -561,14 +650,21 @@ export default function CartModal() {
 
           <div className="flex items-center justify-between text-muted">
             <span>Shipping</span>
-            <span>{remaining === 0 ? "Free" : "Calculated at checkout"}</span>
+            <span>{appliedCoupon ? (appliedCoupon.effectiveShippingCharge > 0 ? money(appliedCoupon.effectiveShippingCharge) : "Free") : remaining === 0 ? "Free" : "Calculated at checkout"}</span>
           </div>
+
+          {appliedCoupon?.discountAmount > 0 && (
+            <div className="flex items-center justify-between text-green-700">
+              <span>Coupon savings</span>
+              <span>−{money(appliedCoupon.discountAmount)}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between border-t border-line pt-3">
             <span className="font-medium text-ink">Total</span>
 
             <strong className="font-serif text-xl font-medium text-ink">
-              {money(subtotal)}
+              {money(displayedTotal)}
             </strong>
           </div>
         </div>
@@ -603,6 +699,7 @@ export default function CartModal() {
         <button
           type="button"
           onClick={handlePay}
+          disabled={couponLoading}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-mocha text-[11px] font-medium tracking-wide text-white transition hover:bg-[#59412e]"
         >
           PROCEED TO CHECKOUT
