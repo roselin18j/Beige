@@ -3,6 +3,19 @@ import { env } from "../utils/env";
 
 export const commonApi = {
 
+  marketingRewards: async () => ApiRequest.get(
+    `${env.api_base_url}${env.user_end_point}/api/marketing/rewards`,
+  ),
+
+  applyCoupon: async (payload) => ApiRequest.post(
+    `${env.api_base_url}${env.user_end_point}/api/marketing/apply-coupon`,
+    payload,
+  ),
+
+  referralSummary: async () => ApiRequest.get(
+    `${env.api_base_url}${env.user_end_point}/api/marketing/referral`,
+  ),
+
 
   productList: async (payload) => {
     return ApiRequest.get(

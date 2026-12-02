@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -53,6 +53,7 @@ const registerValidationSchema = Yup.object({
 export default function Register() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -64,6 +65,7 @@ export default function Register() {
       email: "",
       password: "",
       confirmPassword: "",
+      referralCode: searchParams.get("ref") || "",
     },
 
     validationSchema: registerValidationSchema,
@@ -79,6 +81,7 @@ export default function Register() {
             name: values.name.trim(),
             email: values.email.trim().toLowerCase(),
             password: values.password,
+            referralCode: values.referralCode.trim().toUpperCase(),
           })
         ).unwrap()
 
@@ -94,6 +97,7 @@ export default function Register() {
             name: values.name.trim(),
             email: values.email.trim().toLowerCase(),
             password: values.password,
+            referralCode: values.referralCode.trim().toUpperCase(),
             type: "register"
           },
           replace: true,
@@ -163,6 +167,22 @@ export default function Register() {
               {formik.errors.email}
             </p>
           )}
+        </div>
+
+        <div>
+          <label htmlFor="referralCode" className="mb-2 block text-sm text-ink">
+            Referral code <span className="text-muted">(optional)</span>
+          </label>
+          <input
+            id="referralCode"
+            type="text"
+            name="referralCode"
+            placeholder="Enter a friend’s code"
+            value={formik.values.referralCode}
+            onChange={formik.handleChange}
+            onBlur={formik.handleBlur}
+            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+          />
         </div>
 
         <div>
