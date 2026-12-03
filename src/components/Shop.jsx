@@ -1,11 +1,25 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import ProductCard from "./ProductCard.jsx";
 import { useAppContext } from "../context/AppContext.jsx";
+import { commonApi } from "../api/common.js";
 
 export default function Shop() {
   const { category, setCategory: onCategory, search, setSearch: onSearch, visibleProducts: products, categories, wishlist } = useAppContext();
   const tabsRef = useRef(null);
+  const [offers, setOffers] = useState([]);
+
+  useEffect(() => {
+    let mounted = true;
+    commonApi.activeOffers()
+      .then((response) => {
+        if (mounted) setOffers(response?.data?.offers || []);
+      })
+      .catch(() => {
+        // Offers are optional for the product list; keep rendering products.
+      });
+    return () => { mounted = false; };
+  }, []);
 
   // keep the selected pill in view when it changes
   useEffect(() => {
@@ -82,6 +96,7 @@ export default function Shop() {
               key={p.id}
               product={p}
               saved={wishlist.includes(String(p.id))}
+              offers={offers}
             />
           ))
         ) : (
