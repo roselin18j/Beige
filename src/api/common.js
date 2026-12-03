@@ -7,6 +7,10 @@ export const commonApi = {
     `${env.api_base_url}${env.user_end_point}/api/marketing/rewards`,
   ),
 
+  activeOffers: async () => ApiRequest.get(
+    `${env.api_base_url}${env.user_end_point}/api/marketing/rewards`,
+  ),
+
   applyCoupon: async (payload) => ApiRequest.post(
     `${env.api_base_url}${env.user_end_point}/api/marketing/apply-coupon`,
     payload,

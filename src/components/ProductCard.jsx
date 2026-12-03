@@ -7,6 +7,7 @@ import { selectAuthUser, selectIsLogin } from "../redux/slices/authSlices.jsx";
 import { useNavigate } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { useAppContext } from "../context/AppContext.jsx";
+import { getProductOffer, offerLabel } from "../utils/offers.js";
 
 
 export function ProductArt({ product }) {
@@ -23,11 +24,14 @@ export function ProductArt({ product }) {
   );
 }
 
-export default function ProductCard({ product: p, saved }) {
+export default function ProductCard({ product: p, saved, offers = [] }) {
   const { open, toggleWishlist } = useAppContext();
   const startingPrice = Math.min(
     ...p.variants.map((variant) => variant.price)
   );
+  // This is display-only. The server must recompute discounts at cart and checkout,
+  // including minItems, maxDiscount, and offer validity dates.
+  const deal = getProductOffer(p, offers, startingPrice);
 
   const hasColors = p.variants.some((variant) => variant.color);
   const dispatch = useDispatch();
@@ -77,6 +81,12 @@ export default function ProductCard({ product: p, saved }) {
           {p.tag && (
             <span className="absolute top-2 left-2 z-10 bg-white/90 px-2 py-1 text-[9px] tracking-wide text-mocha">
               {p.tag}
+            </span>
+          )}
+
+          {deal && (
+            <span className="absolute bottom-2 left-2 z-10 bg-rose px-2 py-1 text-[9px] tracking-wide text-white">
+              {offerLabel(deal.offer)}
             </span>
           )}
 
@@ -146,13 +156,33 @@ export default function ProductCard({ product: p, saved }) {
         )}
       </div>
 
+      {deal && (
+        <div className="mt-2 border border-rose/20 bg-rose/5 px-2 py-1.5 text-[10px] text-ink">
+          <div className="font-medium">{deal.offer.name}</div>
+          <div className="flex flex-wrap items-center gap-x-2 text-muted">
+            <span>Save {money(deal.discount)}</span>
+            {Number(deal.offer.minItems) > 1 && <span>Min {deal.offer.minItems} items</span>}
+            {deal.offer.validTo && (
+              <span>Ends {new Date(deal.offer.validTo).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Price and add */}
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
         <div className="flex items-center gap-1">
           <span className="text-[9px] text-muted">From</span>
-          <strong className="text-[11px] font-medium text-ink">
-            {money(startingPrice)}
-          </strong>
+          {deal ? (
+            <>
+              <strong className="text-[11px] font-medium text-rose">{money(deal.final)}</strong>
+              <span className="text-[10px] text-muted line-through">{money(startingPrice)}</span>
+            </>
+          ) : (
+            <strong className="text-[11px] font-medium text-ink">
+              {money(startingPrice)}
+            </strong>
+          )}
         </div>
 
         <button
