@@ -86,6 +86,20 @@ export const returnOrder = createAsyncThunk(
 
 
 
+export const getProductPrice = createAsyncThunk(
+    "common/getProductPrice",
+    async (payload, { rejectWithValue }) => {
+        try {
+            return await commonApi.getProductPrice(payload);
+        } catch (err) {
+            return rejectWithValue(rejectError(err, "Failed to fetch past orders."));
+        }
+    }
+);
+
+
+
+
 const initialState = {
     products: [],
     wishlist: [],
