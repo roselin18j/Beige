@@ -5,10 +5,9 @@ import { Wishlist } from "../redux/slices/commonSlice.jsx";
 import { useDispatch, useSelector } from "react-redux";
 import { selectAuthUser, selectIsLogin } from "../redux/slices/authSlices.jsx";
 import { useNavigate } from "react-router-dom";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import { useAppContext } from "../context/AppContext.jsx";
-import { getProductOffer, offerLabel } from "../utils/offers.js";
-
+import { applyOffer } from "../utils/offers.js";
 
 export function ProductArt({ product }) {
   return (
@@ -24,14 +23,25 @@ export function ProductArt({ product }) {
   );
 }
 
-export default function ProductCard({ product: p, saved, offers = [] }) {
+export default function ProductCard({ product: p, saved }) {
   const { open, toggleWishlist } = useAppContext();
-  const startingPrice = Math.min(
-    ...p.variants.map((variant) => variant.price)
-  );
-  // This is display-only. The server must recompute discounts at cart and checkout,
-  // including minItems, maxDiscount, and offer validity dates.
-  const deal = getProductOffer(p, offers, startingPrice);
+  const startingPrice = Math.min(...p.variants.map((variant) => variant.price));
+
+  const hasOffer = p.offer === true || p.offer === "yes";
+  const deal = hasOffer
+    ? {
+      name: p.offerName,
+      label:
+        p.discountType === "PERCENTAGE"
+          ? `${Number(p.offerValue) || 0}% OFF`
+          : `₹${Number(p.offerValue) || 0} OFF`,
+      ...applyOffer(startingPrice, {
+        discountType: p.discountType,
+        value: p.offerValue,
+      }),
+    }
+    : null;
+  const showDeal = Boolean(deal && deal.discount > 0);
 
   const hasColors = p.variants.some((variant) => variant.color);
   const dispatch = useDispatch();
@@ -39,30 +49,24 @@ export default function ProductCard({ product: p, saved, offers = [] }) {
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
 
-  const handleHeart = async (p) => {
+  const handleHeart = async (product) => {
     try {
       const token = localStorage.getItem("token");
 
       if (!isLogin || !token || !userData?.id) {
         navigate("/login");
         return toast.error("Please login");
-
       }
 
       const payload = {
         type: "post",
         userId: userData.id,
-        productId: p.id,
-        email: userData.email
+        productId: product.id,
+        email: userData.email,
       };
 
-      console.log("payload", payload);
-
-      const res = await dispatch(Wishlist(payload)).unwrap();
-
-
-      toggleWishlist(p.id);
-
+      await dispatch(Wishlist(payload)).unwrap();
+      toggleWishlist(product.id);
     } catch (error) {
       console.log("error", error);
     }
@@ -84,9 +88,9 @@ export default function ProductCard({ product: p, saved, offers = [] }) {
             </span>
           )}
 
-          {deal && (
+          {showDeal && (
             <span className="absolute bottom-2 left-2 z-10 bg-rose px-2 py-1 text-[9px] tracking-wide text-white">
-              {offerLabel(deal.offer)}
+              {deal.label}
             </span>
           )}
 
@@ -98,10 +102,18 @@ export default function ProductCard({ product: p, saved, offers = [] }) {
           </span>
         </button>
 
+
+
+
+
+
+
+
+
+
         {/* Wishlist */}
         <button
           type="button"
-          // onClick={() => onToggleWish(p.id)}
           onClick={() => handleHeart(p)}
           aria-label={`Save ${p.name}`}
           aria-pressed={saved}
@@ -150,20 +162,25 @@ export default function ProductCard({ product: p, saved, offers = [] }) {
             <span>{p.variants.length} shades</span>
           </>
         ) : (
-          <span>
-            {p.variants.map((variant) => variant.label).join(" / ")}
-          </span>
+          <span>{p.variants.map((variant) => variant.label).join(" / ")}</span>
         )}
       </div>
 
-      {deal && (
+      {/* Offer details: only when the product has an offer */}
+      {showDeal && (
         <div className="mt-2 border border-rose/20 bg-rose/5 px-2 py-1.5 text-[10px] text-ink">
-          <div className="font-medium">{deal.offer.name}</div>
+          <div className="font-medium">{deal.name}</div>
           <div className="flex flex-wrap items-center gap-x-2 text-muted">
             <span>Save {money(deal.discount)}</span>
-            {Number(deal.offer.minItems) > 1 && <span>Min {deal.offer.minItems} items</span>}
-            {deal.offer.validTo && (
-              <span>Ends {new Date(deal.offer.validTo).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+            {Number(p.minItems) > 1 && <span>Min {p.minItems} items</span>}
+            {p.offerValidTo && (
+              <span>
+                Ends{" "}
+                {new Date(p.offerValidTo).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                })}
+              </span>
             )}
           </div>
         </div>
@@ -173,10 +190,14 @@ export default function ProductCard({ product: p, saved, offers = [] }) {
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
         <div className="flex items-center gap-1">
           <span className="text-[9px] text-muted">From</span>
-          {deal ? (
+          {showDeal ? (
             <>
-              <strong className="text-[11px] font-medium text-rose">{money(deal.final)}</strong>
-              <span className="text-[10px] text-muted line-through">{money(startingPrice)}</span>
+              <strong className="text-[11px] font-medium text-rose">
+                {money(deal.final)}
+              </strong>
+              <span className="text-[10px] text-muted line-through">
+                {money(startingPrice)}
+              </span>
             </>
           ) : (
             <strong className="text-[11px] font-medium text-ink">

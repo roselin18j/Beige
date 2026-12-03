@@ -41,6 +41,11 @@ const loadRazorpay = () => {
   });
 };
 
+const offerBadge = (pricing) =>
+  pricing?.discountType === "PERCENTAGE"
+    ? `${Number(pricing.offerValue) || 0}% OFF`
+    : `₹${Number(pricing?.offerValue) || 0} OFF`;
+
 export default function CartModal() {
   const {
     updateCartQuantity: onUpdateQuantity,
@@ -61,14 +66,29 @@ export default function CartModal() {
   const dispatch = useDispatch();
 
   /* ------------------------------------------------------------------
-     Cart lines (null-safe: skips items whose product was deleted)
+     Cart lines (null-safe). Prices come from the server `pricing` object.
+     Display only: the server must recompute at order creation.
   ------------------------------------------------------------------ */
   const lines = useMemo(() => {
     return (cartProducts || [])
       .filter((item) => item && item.productid)
       .map((item) => {
         const product = item.productid;
-        const price = Number(product.discount_price || product.final_price || product.price || 0);
+        const pricing = item.pricing || null;
+        const qty = Math.max(1, Number(item.quantity || 1));
+
+        const basePrice = Number(
+          product.sellingPrice || product.discount_price || product.final_price || product.price || 0
+        );
+        const unitOriginal = pricing ? Number(pricing.price) || basePrice : basePrice;
+
+        // Offer applies only when quantity reaches minItems
+        const minItems = Number(pricing?.minItems) || 1;
+        const offerActive = pricing?.offer === "yes" && qty >= minItems;
+
+        const unitFinal = offerActive ? Number(pricing.offerPrice) : unitOriginal;
+        const originalTotal = unitOriginal * qty;
+        const lineTotal = unitFinal * qty;
 
         return {
           key: item._id,
@@ -80,7 +100,8 @@ export default function CartModal() {
           },
           variant: {
             id: product._id,
-            price,
+            price: unitFinal, // final unit price
+            originalPrice: unitOriginal,
             gstPrice: Number(product.gstPrice || 0),
             size: product.size || "",
             shade: product.shade || "",
@@ -88,7 +109,18 @@ export default function CartModal() {
             label: "",
             color: null,
           },
-          qty: Number(item.quantity || 1),
+          qty,
+          offer: offerActive
+            ? {
+                name: pricing.offerName,
+                label: offerBadge(pricing),
+                minItems,
+                validTo: pricing.offerValidTo,
+              }
+            : null,
+          originalTotal,
+          lineTotal,
+          lineSavings: originalTotal - lineTotal,
         };
       });
   }, [cartProducts]);
@@ -110,10 +142,10 @@ export default function CartModal() {
         cartList({ userid: userData.id, type: "get" })
       ).unwrap();
 
-      // drop null items / items whose product no longer exists
       setCartProducts(
         (res?.data?.product || []).filter((i) => i && i.productid)
       );
+
       const savedCode = res?.data?.promoCode;
       if (savedCode) {
         setCouponCode(savedCode);
@@ -122,7 +154,10 @@ export default function CartModal() {
           setAppliedCoupon(quote?.data || null);
         } catch (couponError) {
           setAppliedCoupon(null);
-          toast.error(couponError?.message || "Your saved coupon is no longer valid. Remove it to continue.");
+          toast.error(
+            couponError?.message ||
+              "Your saved coupon is no longer valid. Remove it to continue."
+          );
         }
       } else {
         setCouponCode("");
@@ -199,7 +234,7 @@ export default function CartModal() {
   };
 
   /* ------------------------------------------------------------------
-     Quantity change (updates local list so the UI reflects it)
+     Quantity change (lines are re-priced from `pricing` in the memo)
   ------------------------------------------------------------------ */
   const handleQuantity = async (key, nextQty) => {
     await clearCoupon(true);
@@ -252,7 +287,6 @@ export default function CartModal() {
         return;
       }
 
-      // Validate the address BEFORE taking payment
       const deliveryAddress = getDeliveryAddress();
 
       if (
@@ -272,12 +306,9 @@ export default function CartModal() {
         return;
       }
 
-      const subtotal = lines.reduce(
-        (total, item) => total + item.variant.price * item.qty,
-        0
-      );
+      const subtotalNow = lines.reduce((total, l) => total + l.lineTotal, 0);
 
-      if (subtotal <= 0) {
+      if (subtotalNow <= 0) {
         toast.error("Invalid payment amount");
         return;
       }
@@ -286,8 +317,6 @@ export default function CartModal() {
         createOrder({ deliveryAddress })
       ).unwrap();
 
-      // Works whether unwrap() returns the full body {success, data}
-      // or only the inner data object
       const rpOrder = orderResponse?.data?.razorpayOrderId
         ? orderResponse.data
         : orderResponse;
@@ -323,7 +352,9 @@ export default function CartModal() {
                 productimages: item.product.image,
                 productdetails: [
                   {
-                    price: item.variant.price,
+                    price: item.variant.price, // final unit price (after offer)
+                    originalPrice: item.variant.originalPrice,
+                    offerName: item.offer?.name || "",
                     gstPrice: item.variant.gstPrice,
                     size: item.variant.size,
                     shade: item.variant.shade,
@@ -339,6 +370,7 @@ export default function CartModal() {
               shippingCharge: Number(checkout.shippingCharge || 0),
               gstPercentage: Number(checkout.gstPercentage || 0),
               totalDiscount: Number(checkout.discountAmount || 0),
+              offerDiscount: offerSavings,
               subtotal: Number(checkout.subtotal || subtotal),
               taxAmount: Number(checkout.taxAmount || 0),
               barcode: "",
@@ -400,6 +432,13 @@ export default function CartModal() {
   };
 
   /* ------------------------------------------------------------------
+     Totals (hooks-free, computed from lines)
+  ------------------------------------------------------------------ */
+  const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0); // after offers
+  const originalSubtotal = lines.reduce((sum, line) => sum + line.originalTotal, 0);
+  const offerSavings = originalSubtotal - subtotal;
+
+  /* ------------------------------------------------------------------
      Empty state
   ------------------------------------------------------------------ */
   if (lines.length === 0) {
@@ -451,18 +490,8 @@ export default function CartModal() {
     );
   }
 
-  /* ------------------------------------------------------------------
-     Totals
-  ------------------------------------------------------------------ */
-  const subtotal = lines.reduce(
-    (sum, line) => sum + line.variant.price * line.qty,
-    0
-  );
-
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
-
   const remaining = Math.max(FREE_SHIPPING_THRESHOLD - subtotal, 0);
-
   const progress = Math.min((subtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
   const displayedTotal = appliedCoupon?.totalAmount ?? subtotal;
 
@@ -512,83 +541,121 @@ export default function CartModal() {
 
       <div className="min-h-40 flex-1 overflow-y-auto px-6 max-[768px]:px-3 max-[768px]:pt-4">
         <div className="divide-y divide-line">
-          {lines.map(({ key, product: p, variant, qty }) => (
-            <article key={key} className="flex gap-3 py-5 sm:gap-4">
-              <div className="h-[100px] w-[88px] shrink-0 overflow-hidden rounded-md bg-[#f1e8dc] sm:h-[112px] sm:w-[100px]">
-                <img
-                  src={p.image}
-                  alt={p.name}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-serif text-[14px] leading-snug sm:text-[15px]">
-                      {p.name}
-                    </h3>
-
-                    <strong className="shrink-0 text-[12px] font-medium">
-                      {money(variant.price * qty)}
-                    </strong>
-                  </div>
-
-                  <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted">
-                    {variant.color && (
-                      <span
-                        className="size-2.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: variant.color }}
-                      />
-                    )}
-
-                    <span>{variant.label}</span>
-                  </div>
-
-                  <p className="mt-1 text-[11px] text-muted">
-                    {money(variant.price)} each
-                  </p>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between">
-                  <div className="flex h-8 items-center rounded-md border border-line">
-                    <button
-                      type="button"
-                      onClick={() => handleQuantity(key, Math.max(qty - 1, 1))}
-                      className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus size={12} />
-                    </button>
-
-                    <span className="min-w-6 text-center text-[11px]">
-                      {qty}
+          {lines.map(
+            ({ key, product: p, variant, qty, offer, originalTotal, lineTotal, lineSavings }) => (
+              <article key={key} className="flex gap-3 py-5 sm:gap-4">
+                <div className="relative h-[100px] w-[88px] shrink-0 overflow-hidden rounded-md bg-[#f1e8dc] sm:h-[112px] sm:w-[100px]">
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    className="h-full w-full object-cover"
+                  />
+                  {offer && (
+                    <span className="absolute bottom-1 left-1 bg-rose px-1.5 py-0.5 text-[9px] tracking-wide text-white">
+                      {offer.label}
                     </span>
+                  )}
+                </div>
+
+                <div className="flex min-w-0 flex-1 flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-serif text-[14px] leading-snug sm:text-[15px]">
+                        {p.name}
+                      </h3>
+
+                      <div className="shrink-0 text-right">
+                        {offer && (
+                          <div className="text-[10px] text-muted line-through">
+                            {money(originalTotal)}
+                          </div>
+                        )}
+                        <strong
+                          className={`text-[12px] font-medium ${
+                            offer ? "text-rose" : ""
+                          }`}
+                        >
+                          {money(lineTotal)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted">
+                      {variant.color && (
+                        <span
+                          className="size-2.5 rounded-full border border-black/10"
+                          style={{ backgroundColor: variant.color }}
+                        />
+                      )}
+
+                      <span>{variant.label}</span>
+                    </div>
+
+                    <p className="mt-1 text-[11px] text-muted">
+                      {money(variant.price)} each
+                      {offer && (
+                        <span className="ml-1 line-through">
+                          {money(variant.originalPrice)}
+                        </span>
+                      )}
+                    </p>
+
+                    {offer && (
+                      <div className="mt-2 border border-rose/20 bg-rose/5 px-2 py-1 text-[10px] text-ink">
+                        <div className="font-medium">{offer.name}</div>
+                        <div className="text-muted">
+                          You save {money(lineSavings)}
+                          {offer.minItems > 1 && ` · Min ${offer.minItems} items`}
+                          {offer.validTo &&
+                            ` · Ends ${new Date(offer.validTo).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                            })}`}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between">
+                    <div className="flex h-8 items-center rounded-md border border-line">
+                      <button
+                        type="button"
+                        onClick={() => handleQuantity(key, Math.max(qty - 1, 1))}
+                        className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus size={12} />
+                      </button>
+
+                      <span className="min-w-6 text-center text-[11px]">
+                        {qty}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuantity(key, qty + 1)}
+                        className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => handleQuantity(key, qty + 1)}
-                      className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
-                      aria-label="Increase quantity"
+                      onClick={() =>
+                        handleDelete(cartProducts.find((item) => item._id === key))
+                      }
+                      className="flex size-8 items-center justify-center rounded-full text-muted hover:bg-[#f4e6df] hover:text-rose"
+                      aria-label={`Remove ${p.name}`}
                     >
-                      <Plus size={12} />
+                      <Trash2 size={14} strokeWidth={1.4} />
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleDelete(cartProducts.find((item) => item._id === key))
-                    }
-                    className="flex size-8 items-center justify-center rounded-full text-muted hover:bg-[#f4e6df] hover:text-rose"
-                    aria-label={`Remove ${p.name}`}
-                  >
-                    <Trash2 size={14} strokeWidth={1.4} />
-                  </button>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            )
+          )}
         </div>
       </div>
 
@@ -611,16 +678,29 @@ export default function CartModal() {
 
       <footer className="shrink-0 border-t border-line bg-[#fcfaf6] px-6 pb-5 pt-4 max-[768px]:px-3 max-[768px]:pt-4">
         <div className="mb-4 rounded-lg border border-line bg-white p-3">
-          <label htmlFor="cart-coupon-code" className="mb-2 flex items-center gap-2 text-[12px] font-medium text-ink">
+          <label
+            htmlFor="cart-coupon-code"
+            className="mb-2 flex items-center gap-2 text-[12px] font-medium text-ink"
+          >
             <Tag size={14} className="text-mocha" /> Coupon code
           </label>
           {appliedCoupon?.coupon ? (
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2 text-xs text-green-700">
                 <Check size={15} />
-                <span className="truncate"><b>{appliedCoupon.coupon.code}</b> applied · saved {money(appliedCoupon.discountAmount)}</span>
+                <span className="truncate">
+                  <b>{appliedCoupon.coupon.code}</b> applied · saved{" "}
+                  {money(appliedCoupon.discountAmount)}
+                </span>
               </div>
-              <button type="button" onClick={() => clearCoupon()} disabled={couponLoading} className="shrink-0 text-xs text-rose underline">Remove</button>
+              <button
+                type="button"
+                onClick={() => clearCoupon()}
+                disabled={couponLoading}
+                className="shrink-0 text-xs text-rose underline"
+              >
+                Remove
+              </button>
             </div>
           ) : (
             <div className="flex gap-2">
@@ -629,15 +709,35 @@ export default function CartModal() {
                 type="text"
                 value={couponCode}
                 onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
-                onKeyDown={(event) => event.key === "Enter" && (event.preventDefault(), applyCoupon())}
+                onKeyDown={(event) =>
+                  event.key === "Enter" && (event.preventDefault(), applyCoupon())
+                }
                 placeholder="Enter code"
                 className="min-w-0 flex-1 rounded-md border border-line px-3 py-2 text-[12px] uppercase outline-none focus:border-mocha"
                 disabled={couponLoading}
               />
-              <button type="button" onClick={applyCoupon} disabled={couponLoading} className="inline-flex min-w-20 items-center justify-center gap-1 rounded-md bg-mocha px-3 py-2 text-xs font-medium text-white disabled:opacity-60">
-                {couponLoading ? <LoaderCircle size={14} className="animate-spin" /> : "Apply"}
+              <button
+                type="button"
+                onClick={applyCoupon}
+                disabled={couponLoading}
+                className="inline-flex min-w-20 items-center justify-center gap-1 rounded-md bg-mocha px-3 py-2 text-xs font-medium text-white disabled:opacity-60"
+              >
+                {couponLoading ? (
+                  <LoaderCircle size={14} className="animate-spin" />
+                ) : (
+                  "Apply"
+                )}
               </button>
-              {couponCode && <button type="button" onClick={() => clearCoupon()} disabled={couponLoading} className="text-xs text-rose underline">Remove</button>}
+              {couponCode && (
+                <button
+                  type="button"
+                  onClick={() => clearCoupon()}
+                  disabled={couponLoading}
+                  className="text-xs text-rose underline"
+                >
+                  Remove
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -645,12 +745,29 @@ export default function CartModal() {
         <div className="space-y-2 text-[12px]">
           <div className="flex items-center justify-between text-muted">
             <span>Subtotal</span>
-            <span className="text-ink">{money(subtotal)}</span>
+            <span className="text-ink">
+              {money(offerSavings > 0 ? originalSubtotal : subtotal)}
+            </span>
           </div>
+
+          {offerSavings > 0 && (
+            <div className="flex items-center justify-between text-rose">
+              <span>Offer savings</span>
+              <span>−{money(offerSavings)}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between text-muted">
             <span>Shipping</span>
-            <span>{appliedCoupon ? (appliedCoupon.effectiveShippingCharge > 0 ? money(appliedCoupon.effectiveShippingCharge) : "Free") : remaining === 0 ? "Free" : "Calculated at checkout"}</span>
+            <span>
+              {appliedCoupon
+                ? appliedCoupon.effectiveShippingCharge > 0
+                  ? money(appliedCoupon.effectiveShippingCharge)
+                  : "Free"
+                : remaining === 0
+                ? "Free"
+                : "Calculated at checkout"}
+            </span>
           </div>
 
           {appliedCoupon?.discountAmount > 0 && (
@@ -669,7 +786,6 @@ export default function CartModal() {
           </div>
         </div>
 
-        {/* Shown only when the profile has no name / mobile / address */}
         {needAddress && (
           <div className="mt-4 space-y-2">
             <input

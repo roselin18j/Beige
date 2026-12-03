@@ -141,6 +141,13 @@ export const commonApi = {
     );
   },
 
+  getProductPrice:  async (payload) => {
+    return ApiRequest.post(
+      `${env.api_base_url}${env.user_end_point}/product-offer`,
+      payload
+    );
+  },
+
 
 
 };

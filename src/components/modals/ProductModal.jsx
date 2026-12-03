@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { money } from "../../data/products.js";
 import { ShoppingBag, X, Minus, Plus, Star } from "lucide-react";
@@ -6,20 +5,30 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { selectAuthUser, selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { toast } from "sonner";
-import { cartList } from "../../redux/slices/commonSlice.jsx";
+import { cartList, getProductPrice } from "../../redux/slices/commonSlice.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 import { commonApi } from "../../api/common.js";
 
 export default function ProductModal({ productId }) {
-  const { products, GetBagCount: onBagCountChange, close: onClose, addToCart, open } = useAppContext();
+  const {
+    products,
+    GetBagCount: onBagCountChange,
+    close: onClose,
+    addToCart,
+    open,
+  } = useAppContext();
+
   const onAdd = (id, variantId, quantity) => {
     const success = addToCart(id, variantId, quantity);
     if (success) open("cart");
   };
+
   const product = products.find((p) => String(p.id) === String(productId));
+  const rawProductId = product ? product._id || String(product.id).split("-")[0] : "";
 
   const [quantity, setQuantity] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [priceInfo, setPriceInfo] = useState(null); // response.data from getProductPrice
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
@@ -37,15 +46,39 @@ export default function ProductModal({ productId }) {
     if (product) {
       setSelectedVariant(product.variants?.[0] || null);
       setQuantity(1);
+      setPriceInfo(null);
     }
   }, [product, productId]);
+
+  // Price and offer from the server; refetch when the quantity changes
+  useEffect(() => {
+    if (!productId) return undefined;
+    let cancelled = false;
+
+    dispatch(getProductPrice({ productId, quantity }))
+      .unwrap()
+      .then((res) => {
+        if (!cancelled) setPriceInfo(res?.data || null);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setPriceInfo(null); // fall back to the variant price
+          console.error("Product price error:", error);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, productId, quantity]);
 
   useEffect(() => {
     const id = product?._id || product?.id;
     if (!id) return undefined;
     let cancelled = false;
     setReviewLoading(true);
-    commonApi.productReviews(id)
+    commonApi
+      .productReviews(id)
       .then((response) => {
         if (cancelled) return;
         const data = response?.data || {};
@@ -60,10 +93,30 @@ export default function ProductModal({ productId }) {
       .finally(() => {
         if (!cancelled) setReviewLoading(false);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [product?._id, product?.id]);
 
   if (!product || !selectedVariant) return null;
+
+  // Use the server price only if it matches this product and quantity
+  const serverPrice =
+    priceInfo &&
+      String(priceInfo.productId) === String(rawProductId) &&
+      Number(priceInfo.quantity) === quantity
+      ? priceInfo
+      : null;
+
+  const hasOffer = serverPrice?.offer === "yes";
+  const unitPrice = serverPrice ? serverPrice.offerPrice : selectedVariant.price;
+  const lineTotal = serverPrice
+    ? serverPrice.lineTotal
+    : selectedVariant.price * quantity;
+  const offerBadge =
+    serverPrice?.discountType === "PERCENTAGE"
+      ? `${serverPrice.offerValue}% OFF`
+      : `₹${serverPrice?.offerValue} OFF`;
 
   const handleAddToBag = async () => {
     try {
@@ -82,18 +135,17 @@ export default function ProductModal({ productId }) {
 
       const payload = {
         userid: userData.id,
-        productid: product._id || product.id.split("-")[0],
+        productid: rawProductId,
         variantid: selectedVariant.id,
         quantity,
-        type: "post"
+        type: "post",
       };
 
-      const res = await dispatch(cartList(payload)).unwrap();
+      await dispatch(cartList(payload)).unwrap();
 
       onBagCountChange?.();
 
       onAdd(product.id, selectedVariant.id, quantity);
-
     } catch (error) {
       console.log("error", error);
       toast.error(error?.message || "Unable to add product to bag");
@@ -114,10 +166,13 @@ export default function ProductModal({ productId }) {
     }
     setReviewSubmitting(true);
     try {
-      const response = await commonApi.submitProductReview(product._id || product.id, {
-        rating: reviewRating,
-        reviewText: text,
-      });
+      const response = await commonApi.submitProductReview(
+        product._id || product.id,
+        {
+          rating: reviewRating,
+          reviewText: text,
+        }
+      );
       setMyReviewStatus(response?.data?.status || "PENDING");
       setReviewText("");
       toast.success(response?.message || "Review submitted for approval");
@@ -184,10 +239,41 @@ export default function ProductModal({ productId }) {
               </div>
             </div>
 
+            {/* Price: offer price from the server when an offer applies */}
             <div className="mt-5">
-              <p className="font-serif text-2xl">
-                {money(selectedVariant.price)}
-              </p>
+              {hasOffer ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="font-serif text-2xl text-rose">
+                      {money(unitPrice)}
+                    </p>
+                    <span className="text-base text-muted line-through">
+                      {money(serverPrice.price)}
+                    </span>
+                    <span className="bg-rose px-2 py-1 text-[10px] tracking-wide text-white">
+                      {offerBadge}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 border border-rose/20 bg-rose/5 px-3 py-2 text-xs text-ink">
+                    <div className="font-medium">{serverPrice.offerName}</div>
+                    <div className="text-muted">
+                      You save {money(serverPrice.totalDiscount)}
+                      {serverPrice.minItems > 1 &&
+                        ` · Min ${serverPrice.minItems} items`}
+                      {serverPrice.offerValidTo &&
+                        ` · Ends ${new Date(
+                          serverPrice.offerValidTo
+                        ).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}`}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="font-serif text-2xl">{money(unitPrice)}</p>
+              )}
             </div>
 
             <div className="my-6 h-px bg-line" />
@@ -227,16 +313,26 @@ export default function ProductModal({ productId }) {
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-mocha px-6 py-4 text-sm font-medium text-white transition hover:bg-ink"
             >
               <ShoppingBag size={17} />
-              Add {quantity} to bag · {money(selectedVariant.price * quantity)}
+              Add {quantity} to bag · {money(lineTotal)}
             </button>
           </div>
         </div>
 
-        <section className="border-t border-line bg-white p-6 sm:p-8" aria-labelledby="product-reviews-heading">
+        <section
+          className="border-t border-line bg-white p-6 sm:p-8"
+          aria-labelledby="product-reviews-heading"
+        >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs uppercase tracking-[0.18em] text-muted">Customer feedback</p>
-              <h3 id="product-reviews-heading" className="mt-1 font-serif text-2xl text-ink">Reviews</h3>
+              <p className="text-xs uppercase tracking-[0.18em] text-muted">
+                Customer feedback
+              </p>
+              <h3
+                id="product-reviews-heading"
+                className="mt-1 font-serif text-2xl text-ink"
+              >
+                Reviews
+              </h3>
             </div>
             <div className="flex items-center gap-2 text-sm text-ink">
               <Star size={17} className="fill-[#b88a48] text-[#b88a48]" />
@@ -252,24 +348,42 @@ export default function ProductModal({ productId }) {
               {reviews.map((review) => (
                 <article key={review._id} className="py-4 first:pt-0">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-medium text-ink">{review.reviewerName || "Customer"}</p>
+                    <p className="text-sm font-medium text-ink">
+                      {review.reviewerName || "Customer"}
+                    </p>
                     <span className="text-xs text-muted">
-                      {review.createdAt && !Number.isNaN(new Date(review.createdAt).getTime())
+                      {review.createdAt &&
+                        !Number.isNaN(new Date(review.createdAt).getTime())
                         ? new Date(review.createdAt).toLocaleDateString()
                         : ""}
                     </span>
                   </div>
-                  <div className="mt-1 flex gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
+                  <div
+                    className="mt-1 flex gap-0.5"
+                    aria-label={`${review.rating} out of 5 stars`}
+                  >
                     {[1, 2, 3, 4, 5].map((star) => (
-                      <Star key={star} size={14} className={star <= review.rating ? "fill-[#b88a48] text-[#b88a48]" : "text-line"} />
+                      <Star
+                        key={star}
+                        size={14}
+                        className={
+                          star <= review.rating
+                            ? "fill-[#b88a48] text-[#b88a48]"
+                            : "text-line"
+                        }
+                      />
                     ))}
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{review.reviewText}</p>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
+                    {review.reviewText}
+                  </p>
                 </article>
               ))}
             </div>
           ) : (
-            <p className="mt-5 text-sm text-muted">No approved reviews yet. Be the first to share your experience.</p>
+            <p className="mt-5 text-sm text-muted">
+              No approved reviews yet. Be the first to share your experience.
+            </p>
           )}
 
           <div className="mt-6 border-t border-line pt-5">
@@ -283,11 +397,29 @@ export default function ProductModal({ productId }) {
               </p>
             ) : (
               <form onSubmit={handleSubmitReview}>
-                <h4 className="text-sm font-semibold text-ink">Write a review</h4>
-                <div className="mt-3 flex gap-1" role="group" aria-label="Choose a rating">
+                <h4 className="text-sm font-semibold text-ink">
+                  Write a review
+                </h4>
+                <div
+                  className="mt-3 flex gap-1"
+                  role="group"
+                  aria-label="Choose a rating"
+                >
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <button key={star} type="button" onClick={() => setReviewRating(star)} aria-label={`${star} star${star > 1 ? "s" : ""}`}>
-                      <Star size={21} className={star <= reviewRating ? "fill-[#b88a48] text-[#b88a48]" : "text-line"} />
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                    >
+                      <Star
+                        size={21}
+                        className={
+                          star <= reviewRating
+                            ? "fill-[#b88a48] text-[#b88a48]"
+                            : "text-line"
+                        }
+                      />
                     </button>
                   ))}
                 </div>
@@ -301,8 +433,14 @@ export default function ProductModal({ productId }) {
                   required
                 />
                 <div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-xs text-muted">Reviews are published after approval.</span>
-                  <button type="submit" disabled={reviewSubmitting} className="rounded-full bg-mocha px-5 py-2 text-sm text-white hover:bg-ink disabled:opacity-50">
+                  <span className="text-xs text-muted">
+                    Reviews are published after approval.
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={reviewSubmitting}
+                    className="rounded-full bg-mocha px-5 py-2 text-sm text-white hover:bg-ink disabled:opacity-50"
+                  >
                     {reviewSubmitting ? "Submitting…" : "Submit review"}
                   </button>
                 </div>
