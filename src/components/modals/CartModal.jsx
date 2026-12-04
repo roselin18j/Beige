@@ -46,6 +46,8 @@ const offerBadge = (pricing) =>
     ? `${Number(pricing.offerValue) || 0}% OFF`
     : `₹${Number(pricing?.offerValue) || 0} OFF`;
 
+const roundMoney = (amount) => Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+
 export default function CartModal() {
   const {
     updateCartQuantity: onUpdateQuantity,
@@ -75,20 +77,32 @@ export default function CartModal() {
       .map((item) => {
         const product = item.productid;
         const pricing = item.pricing || null;
-        const qty = Math.max(1, Number(item.quantity || 1));
+        const parsedQuantity = Number(item.quantity);
+        const qty = Number.isFinite(parsedQuantity) && parsedQuantity > 0
+          ? Math.max(1, Math.floor(parsedQuantity))
+          : 1;
 
         const basePrice = Number(
           product.sellingPrice || product.discount_price || product.final_price || product.price || 0
         );
-        const unitOriginal = pricing ? Number(pricing.price) || basePrice : basePrice;
+        const pricingPrice = Number(pricing?.price);
+        const unitOriginal = Number.isFinite(pricingPrice) && pricingPrice >= 0
+          ? pricingPrice
+          : basePrice;
 
         // Offer applies only when quantity reaches minItems
         const minItems = Number(pricing?.minItems) || 1;
-        const offerActive = pricing?.offer === "yes" && qty >= minItems;
-
-        const unitFinal = offerActive ? Number(pricing.offerPrice) : unitOriginal;
-        const originalTotal = unitOriginal * qty;
-        const lineTotal = unitFinal * qty;
+        const offeredPrice = Number(pricing?.offerPrice);
+        const offerActive = pricing?.offer === "yes" &&
+          qty >= minItems &&
+          Number.isFinite(offeredPrice) &&
+          offeredPrice >= 0 &&
+          offeredPrice < unitOriginal;
+        const unitFinal = offerActive
+          ? Math.min(unitOriginal, offeredPrice)
+          : unitOriginal;
+        const originalTotal = roundMoney(unitOriginal * qty);
+        const lineTotal = roundMoney(unitFinal * qty);
 
         return {
           key: item._id,
@@ -120,7 +134,7 @@ export default function CartModal() {
             : null,
           originalTotal,
           lineTotal,
-          lineSavings: originalTotal - lineTotal,
+          lineSavings: roundMoney(Math.max(0, originalTotal - lineTotal)),
         };
       });
   }, [cartProducts]);
@@ -434,9 +448,9 @@ export default function CartModal() {
   /* ------------------------------------------------------------------
      Totals (hooks-free, computed from lines)
   ------------------------------------------------------------------ */
-  const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0); // after offers
-  const originalSubtotal = lines.reduce((sum, line) => sum + line.originalTotal, 0);
-  const offerSavings = originalSubtotal - subtotal;
+  const subtotal = roundMoney(lines.reduce((sum, line) => sum + line.lineTotal, 0)); // after offers
+  const originalSubtotal = roundMoney(lines.reduce((sum, line) => sum + line.originalTotal, 0));
+  const offerSavings = roundMoney(Math.max(0, originalSubtotal - subtotal));
 
   /* ------------------------------------------------------------------
      Empty state
@@ -491,9 +505,17 @@ export default function CartModal() {
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
-  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - subtotal, 0);
-  const progress = Math.min((subtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
-  const displayedTotal = appliedCoupon?.totalAmount ?? subtotal;
+  // Checkout calculates shipping eligibility from the original item subtotal.
+  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - originalSubtotal, 0);
+  const progress = Math.min((originalSubtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
+  const couponTotal = Number(appliedCoupon?.totalAmount);
+  const couponOfferSavings = Number(appliedCoupon?.offerDiscount);
+  const offerSavingsNotInCouponQuote = Number.isFinite(couponOfferSavings)
+    ? Math.max(0, offerSavings - couponOfferSavings)
+    : offerSavings;
+  const displayedTotal = Number.isFinite(couponTotal)
+    ? roundMoney(Math.max(0, couponTotal - offerSavingsNotInCouponQuote))
+    : subtotal;
 
   const inputCls =
     "w-full rounded-md border border-line px-3 py-2 text-[12px] outline-none focus:border-mocha";
