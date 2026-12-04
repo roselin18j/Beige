@@ -3,10 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getallProduct } from "./data/products.js";
 import { Toaster, toast } from "sonner";
 import Header from "./components/Header.jsx";
-import Hero from "./components/Hero.jsx";
-import ServiceStrip from "./components/ServiceStrip.jsx";
-import Shop from "./components/Shop.jsx";
-import Closing from "./components/Closing.jsx";
+import CmsHome from "./components/CmsHome.jsx";
 import Footer from "./components/Footer.jsx";
 import Modal from "./components/Modal.jsx";
 import CartModal from "./components/modals/CartModal.jsx";
@@ -368,15 +365,7 @@ export default function App() {
     <AppProvider value={contextValue}>
       <Header />
 
-      <main>
-        <Hero />
-
-        <ServiceStrip />
-
-        <Shop />
-
-        <Closing />
-      </main>
+      <CmsHome />
 
       <Footer />
 

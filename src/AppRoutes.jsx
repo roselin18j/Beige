@@ -10,6 +10,8 @@ import ResetPassword from "./pages/Resetpassword.jsx";
 import VerifyOTP from "./pages/VerifyOTP";
 import Delivery from "./components/modals/Delivary.jsx";
 import MarketingRewards from "./pages/MarketingRewards.jsx";
+import CmsContentPage from "./pages/CmsContentPage.jsx";
+import CmsBlogsPage from "./pages/CmsBlogsPage.jsx";
 
 export default function AppRoutes() {
   return (
@@ -25,6 +27,9 @@ export default function AppRoutes() {
         <Route path="/verify-otp" element={<VerifyOTP />} />
         <Route path="/Delivery" element={<Delivery />} />
         <Route path="/rewards" element={<MarketingRewards />} />
+        <Route path="/blogs" element={<CmsBlogsPage />} />
+        <Route path="/blogs/:slug" element={<CmsBlogsPage />} />
+        <Route path="/pages/:slug" element={<CmsContentPage />} />
 
       </Routes>
     </BrowserRouter>

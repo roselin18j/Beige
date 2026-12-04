@@ -117,7 +117,7 @@ import { Search } from "lucide-react";
 import ProductCard from "./ProductCard.jsx";
 import { useAppContext } from "../context/AppContext.jsx";
 
-export default function Shop() {
+export default function Shop({ section = {} }) {
   const {
     category,
     setCategory: onCategory,
@@ -128,6 +128,8 @@ export default function Shop() {
     wishlist,
   } = useAppContext();
   const tabsRef = useRef(null);
+  const columns = Math.min(Math.max(Number(section.settings?.columns) || 4, 2), 6);
+  const gridColumns = columns === 2 ? "grid-cols-2" : columns === 3 ? "grid-cols-2 lg:grid-cols-3" : columns === 5 ? "grid-cols-2 lg:grid-cols-5" : columns === 6 ? "grid-cols-2 lg:grid-cols-6" : "grid-cols-2 lg:grid-cols-4";
 
   // keep the selected pill in view when it changes
   useEffect(() => {
@@ -145,19 +147,23 @@ export default function Shop() {
       id="shop"
       className="bg-[#fffdfa] px-[7%] py-12 max-sm:px-4 max-sm:py-8 max-[1025px]:px-[20px]"
     >
+      {(section.image || section.mobileImage) && <picture>
+        {section.mobileImage && <source media="(max-width: 767px)" srcSet={section.mobileImage} />}
+        <img src={section.image || section.mobileImage} alt={section.title || "Beige collection"} className="mb-7 h-48 w-full object-cover sm:h-64" loading="lazy" />
+      </picture>}
       <div className="mb-7 flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
         <div>
           <p className="mb-2 text-[10px] font-bold tracking-[0.2em] text-mocha">
-            EVERYDAY CARE, CURATED
+            {section.subtitle || "EVERYDAY CARE, CURATED"}
           </p>
 
           <h2 className="font-serif text-[clamp(24px,3vw,36px)] font-normal leading-tight text-[#4e3b29]">
-            Your daily essentials
+            {section.title || "Your daily essentials"}
           </h2>
         </div>
 
         <p className="font-serif text-sm italic text-muted">
-          Skin first. Care always.
+          {section.description || "Skin first. Care always."}
         </p>
       </div>
 
@@ -197,7 +203,7 @@ export default function Shop() {
         </label>
       </div>
 
-      <div className="grid grid-cols-4 gap-x-5 gap-y-7 max-lg:grid-cols-3 max-md:grid-cols-2 max-sm:gap-x-3 max-sm:gap-y-5">
+      <div className={`grid ${gridColumns} gap-x-5 gap-y-7 max-sm:gap-x-3 max-sm:gap-y-5`}>
         {products.length > 0 ? (
           products.map((p) => (
             <ProductCard
@@ -212,6 +218,7 @@ export default function Shop() {
           </p>
         )}
       </div>
+      {section.buttonText && <a href={/^\/(collections|products)(\/|$)/i.test(section.link || "") ? "#shop" : section.link || "#shop"} className="mt-8 inline-block border-b border-mocha pb-2 text-xs text-ink">{section.buttonText}</a>}
     </section>
   );
 }
