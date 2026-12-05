@@ -37,6 +37,7 @@ export default function TryOnModal({
   const inputRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const cameraRequest = useRef(0);
   const imageRef = useRef(null);
 
   const [step, setStep] = useState(1); // 1 = photo, 2 = makeup shades
@@ -103,11 +104,14 @@ export default function TryOnModal({
 
   // ---------- camera ----------
   const stopCamera = () => {
+    cameraRequest.current += 1;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   };
 
   const openCamera = async () => {
+    stopCamera();
+    const requestId = cameraRequest.current;
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         toast.error("Camera is not supported on this device");
@@ -117,6 +121,10 @@ export default function TryOnModal({
         video: { facingMode: "user" },
         audio: false,
       });
+      if (requestId !== cameraRequest.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraOpen(true);
     } catch (error) {
@@ -170,6 +178,7 @@ export default function TryOnModal({
       return;
     }
     setPhoto(f);
+    closeCamera();
   };
 
   const onFileChange = (e) => {
@@ -186,6 +195,7 @@ export default function TryOnModal({
   // ---------- navigation ----------
   const goToShades = () => {
     if (!image || !photoConsent) return;
+    closeCamera();
     setStep(2);
   };
 

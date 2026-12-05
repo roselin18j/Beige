@@ -278,10 +278,19 @@ export default function ProductModal({ productId }) {
 
             <div className="my-6 h-px bg-line" />
 
-            <p className="text-sm leading-7 text-muted">
-              Discover your everyday beauty essential, thoughtfully selected
-              for your daily routine.
-            </p>
+            {product.description && <p className="text-sm leading-7 text-muted">{product.description}</p>}
+            {product.howToUse && (
+              <details className="mt-3 text-sm text-muted">
+                <summary className="cursor-pointer font-medium text-ink">How to use</summary>
+                <p className="mt-2 leading-6">{product.howToUse}</p>
+              </details>
+            )}
+            {product.ingredientList.length > 0 && (
+              <details className="mt-3 text-sm text-muted">
+                <summary className="cursor-pointer font-medium text-ink">Ingredients</summary>
+                <p className="mt-2 leading-6">{product.ingredientList.join(", ")}</p>
+              </details>
+            )}
 
             <div className="mt-6 flex items-center justify-between">
               <span className="text-sm text-ink">Quantity</span>
@@ -300,6 +309,7 @@ export default function ProductModal({ productId }) {
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
+                  disabled={quantity >= selectedVariant.stock}
                   aria-label="Increase quantity"
                 >
                   <Plus size={15} />
@@ -310,10 +320,11 @@ export default function ProductModal({ productId }) {
             <button
               type="button"
               onClick={handleAddToBag}
+              disabled={selectedVariant.stock === 0}
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-mocha px-6 py-4 text-sm font-medium text-white transition hover:bg-ink"
             >
               <ShoppingBag size={17} />
-              Add {quantity} to bag · {money(lineTotal)}
+              {selectedVariant.stock === 0 ? "Out of stock" : `Add ${quantity} to bag · ${money(lineTotal)}`}
             </button>
           </div>
         </div>

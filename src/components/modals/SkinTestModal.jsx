@@ -75,10 +75,12 @@ export default function SkinTestModal() {
   const [cameraError, setCameraError] = useState("");
   const [showProfile, setShowProfile] = useState(false);
   const [addedProducts, setAddedProducts] = useState([]);
+  const [addingProducts, setAddingProducts] = useState(false);
   const [AnalysisResult, setAnalysisResult] = useState(null);
   const [loading, setloading] = useState(false)
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const cameraRequest = useRef(0);
   const fileInputRef = useRef(null);
   const dispatch = useDispatch();
 
@@ -108,22 +110,24 @@ export default function SkinTestModal() {
   };
 
   const stopCamera = () => {
+    cameraRequest.current += 1;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     setCameraOpen(false);
   };
 
-  useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+  useEffect(() => () => {
+    cameraRequest.current += 1;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
 
-      if (photo?.url) {
-        URL.revokeObjectURL(photo.url);
-      }
-    };
+  useEffect(() => () => {
+    if (photo?.url) URL.revokeObjectURL(photo.url);
   }, [photo]);
 
   const startCamera = async () => {
+    stopCamera();
+    const requestId = cameraRequest.current;
     try {
       setCameraError("");
 
@@ -136,6 +140,10 @@ export default function SkinTestModal() {
         audio: false,
       });
 
+      if (requestId !== cameraRequest.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraOpen(true);
     } catch (error) {
@@ -206,16 +214,11 @@ export default function SkinTestModal() {
     event.target.value = "";
   };
 
-  const removePhoto = () => {
-    if (photo?.url) {
-      URL.revokeObjectURL(photo.url);
-    }
-
-    setPhoto(null);
-  };
+  const removePhoto = () => setPhoto(null);
 
   const handleBack = () => {
     if (step > 1) {
+      if (step === 3) stopCamera();
       setStep((prev) => prev - 1);
     }
   };
@@ -338,20 +341,25 @@ export default function SkinTestModal() {
   const dynamicProducts = AnalysisResult?.recommendedProducts || [];
   const disclaimer = AnalysisResult?.disclaimer || "";
 
-  const handleAddToBag = async (product) => {
-    const productKey = String(product?._id || product?.productname || "");
-    if (!productKey || addedProducts.includes(productKey)) return;
-
-    if (!onAdd) {
-      toast.error("Cart is not connected.");
+  const handleAddToBag = async (recommendations) => {
+    if (addingProducts) return;
+    if (!isLogin) {
+      toast.error("Sign in to add recommendations to your bag.");
       return;
     }
-
-    const success = await onAdd(product);
-
-    if (success) {
-      setAddedProducts((prev) => [...prev, productKey]);
-      toast.success("Added to your bag.");
+    setAddingProducts(true);
+    const added = new Set(addedProducts);
+    const addedBefore = added.size;
+    try {
+      for (const product of recommendations) {
+        const key = String(product?._id || "");
+        if (key && !added.has(key) && await onAdd(product)) added.add(key);
+      }
+      setAddedProducts([...added]);
+      const count = added.size - addedBefore;
+      if (count) toast.success(count === 1 ? "Added to your bag." : `Added ${count} products to your bag.`);
+    } finally {
+      setAddingProducts(false);
     }
   };
 
@@ -556,6 +564,14 @@ export default function SkinTestModal() {
               </p>
             )}
 
+            {dynamicProducts.length > 1 && (
+              <button type="button" onClick={() => handleAddToBag(dynamicProducts)}
+                disabled={addingProducts || dynamicProducts.every((product) => addedProducts.includes(String(product._id)))}
+                className="mb-3 border border-[#72543D] px-4 py-2 text-sm disabled:opacity-50">
+                {addingProducts ? "Adding…" : "Add routine to bag"}
+              </button>
+            )}
+
             {dynamicProducts.map((product) => {
               const productKey = String(product._id || product.productname || "");
               const isAdded = addedProducts.includes(productKey);
@@ -576,8 +592,8 @@ export default function SkinTestModal() {
 
                     <button
                       type="button"
-                      onClick={() => handleAddToBag(product)}
-                      disabled={isAdded}
+                      onClick={() => handleAddToBag([product])}
+                      disabled={isAdded || addingProducts}
                       className={`shrink-0 border px-4 py-3 text-xs transition ${isAdded
                         ? "border-black bg-black text-white"
                         : "border-[#A58B70] bg-transparent text-[#3F352D] hover:bg-[#F2EAE0]"

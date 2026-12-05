@@ -157,7 +157,7 @@ export const normalizeProduct = (item) => {
 
   // Base (selling) price. The offer discount is calculated from this,
   // so do not use final_price / discount_price here (double discount).
-  const price = toNumber(item.sellingPrice || item.price);
+  const price = toNumber(item.sellingPrice || item.discount_price || item.final_price || item.price);
 
   return {
     id: String(item._id || item.id),
@@ -176,6 +176,14 @@ export const normalizeProduct = (item) => {
     ),
 
     description: item.description || "",
+    howToUse: item.howToUse || "",
+    ingredientList: item.ingredientList || [],
+    skinTypes: item.skinTypes || [],
+    concerns: item.concerns || [],
+    looks: item.looks || [],
+    averageRating: Number(item.averageRating) || 0,
+    reviewCount: Number(item.reviewCount) || 0,
+    price,
 
     // ---- Offer fields from GET /user/products ----
     offer: item.offer === "yes",

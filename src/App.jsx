@@ -293,7 +293,7 @@ export default function App() {
       (product) =>
         (category === "All products" ||
           product.category === category) &&
-        product.name.toLowerCase().includes(term)
+        [product.name, product.category, product.description].some((value) => value?.toLowerCase().includes(term))
     );
   }, [category, search, products]);
 

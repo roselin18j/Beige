@@ -194,9 +194,10 @@ export default function Header() {
         <button
           type="button"
           onClick={() => open("tryOn")}
+          aria-label="Open AI Look Advisor"
           className="text-sm font-medium text-ink underline underline-offset-[5px]"
         >
-          AI makeup try-on
+          AI Look Advisor
         </button>
       </div>
 
@@ -276,7 +277,7 @@ export default function Header() {
                 onClick={() => openModal("tryOn")}
                 className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
               >
-                AI makeup try-on
+                AI Look Advisor
               </button>
             </div>
           </nav>
