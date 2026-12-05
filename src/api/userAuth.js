@@ -1,7 +1,11 @@
 import ApiRequest from "../utils/makeRequest";
 import { env } from "../utils/env";
 
+const deletionUrl = `${env.api_base_url}${env.user_end_point}/api/account/deletion-request`;
+
 export const UserAuthApi = {
+  getDeletionRequest: () => ApiRequest.get(deletionUrl),
+  requestDeletion: () => ApiRequest.post(deletionUrl),
 
 
 
@@ -13,7 +17,6 @@ export const UserAuthApi = {
   },
 
   register: async (payload) => {
-    console.log('payload', payload)
     return ApiRequest.post(
       `${env.api_base_url}${env.user_end_point}/register`,
       payload
@@ -49,21 +52,21 @@ export const UserAuthApi = {
   },
 
   profileUpdate: async (payload) => {
-    return ApiRequest.put(
-      `${env.api_base_url}${env.user_end_point}profileUpdate`,
+    return ApiRequest.post(
+      `${env.api_base_url}${env.user_end_point}/updateProfile`,
       payload
     );
   },
 
   checkAuth: async () => {
     return ApiRequest.get(
-      `${env.api_base_url}${env.user_end_point}/check`,
+      `${env.api_base_url}${env.user_end_point}/api/auth/me`,
     );
   },
 
   logout: () => {
     return ApiRequest.post(
-      `${env.api_base_url}${env.user_end_point}/logout`
+      `${env.api_base_url}${env.user_end_point}/api/auth/logout`
     )
   },
 

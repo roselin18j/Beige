@@ -2,6 +2,7 @@ import ApiRequest from "../utils/makeRequest";
 import { env } from "../utils/env";
 
 export const commonApi = {
+  checkoutSettings: () => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/checkout-settings`),
 
   marketingRewards: async () => ApiRequest.get(
     `${env.api_base_url}${env.user_end_point}/api/marketing/rewards`,

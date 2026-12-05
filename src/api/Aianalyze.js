@@ -2,7 +2,12 @@
 import ApiRequest from "../utils/makeRequest";
 import { env } from "../utils/env";
 
+const historyUrl = `${env.api_base_url}${env.user_end_point}/api/ai/analyses`;
+
 export const aiAnalyze = {
+  shades: () => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/ai/shades`),
+  history: () => ApiRequest.get(historyUrl),
+  deleteHistory: () => ApiRequest.delete(historyUrl),
   skinAnalyze: (payload) => {
     return ApiRequest.postFormData(
       `${env.api_base_url}${env.user_end_point}/skinAnalyze`,

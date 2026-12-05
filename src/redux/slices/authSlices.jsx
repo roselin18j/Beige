@@ -1,5 +1,4 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import ApiRequest from "../../utils/makeRequest";
 import { UserAuthApi } from "../../api/userAuth";
 
 
@@ -22,7 +21,6 @@ export const registerUser = createAsyncThunk(
     "auth/register",
     async (payload, { rejectWithValue }) => {
         try {
-            console.log('payload', payload)
             const res = await UserAuthApi.register(payload);
             return res;
         } catch (err) {
@@ -96,6 +94,10 @@ const authSlice = createSlice({
     name: "auth",
     initialState,
     reducers: {
+        updateAuthUser: (state, action) => {
+            state.userData = { ...state.userData, ...action.payload };
+            localStorage.setItem("userData", JSON.stringify(state.userData));
+        },
         resetAuth: (state) => {
             // Clear localStorage
             localStorage.removeItem("token");
@@ -206,7 +208,7 @@ const authSlice = createSlice({
 });
 
 
-export const { resetAuth } = authSlice.actions;
+export const { resetAuth, updateAuthUser } = authSlice.actions;
 export const selectAuthUser = (state) => state.auth.userData;
 export const selectIsLogin = (state) => state.auth.isLogin;
 export const selectAuthLoading = (state) => state.auth.loading;

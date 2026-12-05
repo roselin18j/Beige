@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { getallProduct } from "./data/products.js";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import Header from "./components/Header.jsx";
 import CmsHome from "./components/CmsHome.jsx";
 import Footer from "./components/Footer.jsx";
@@ -13,8 +13,12 @@ import SkinTestModal from "./components/modals/SkinTestModal.jsx";
 import TryOnModal from "./components/modals/TryOnModal";
 import { useDispatch, useSelector } from "react-redux";
 import { AppProvider } from "./context/AppContext.jsx";
+import { UserAuthApi } from "./api/userAuth";
+import { useNavigate } from "react-router-dom";
 import { Wishlist, cartList } from "./redux/slices/commonSlice.jsx";
 import {
+  resetAuth,
+  updateAuthUser,
   selectAuthUser,
   selectIsLogin,
 } from "./redux/slices/authSlices.jsx";
@@ -22,12 +26,12 @@ import {
 export default function App() {
 
   const dispatch = useDispatch();
+  const navigate = useNavigate();
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
   const [bagCount, setBagCount] = useState(0);
   const userId = userData?.id || userData?._id;
-  const orders = [];
   const [category, setCategory] = useState("All products");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState({});
@@ -98,13 +102,7 @@ export default function App() {
   }, [dispatch, userId, isLogin]);
 
 
-  const user = {
-    id: "user_123",
-    name: "Test",
-    email: "static@clariscosolutions.com",
-    mobile: "",
-  };
-
+  const user = userData;
 
   useEffect(() => {
     let active = true;
@@ -267,21 +265,26 @@ export default function App() {
     );
   };
 
-  const handleLogout = () => {
-    alert("Authentication logout API will be connected later.");
+  const handleLogout = async () => {
+    try {
+      await UserAuthApi.logout();
+    } catch (error) {
+      toast.error(error?.message || "Unable to sign out.");
+      return;
+    }
+    dispatch(resetAuth());
+    setCart({});
+    close();
+    navigate("/login");
   };
 
   const handleUpdateProfile = async (profileData) => {
-    console.log("Profile data:", profileData);
-
-    // TODO: Connect backend profile update API
-    alert("Profile update API will be connected later.");
+    const response = await UserAuthApi.profileUpdate(profileData);
+    if (!response?.status || !response.user) {
+      throw new Error(response?.message || "Unable to update your profile.");
+    }
+    dispatch(updateAuthUser(response.user));
   };
-
-
-
-
-
 
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -299,20 +302,21 @@ export default function App() {
     [products]
   );
 
-  const addSkinRecommendation = (recommendedProduct) => {
-    const productName = recommendedProduct?.productname;
-    if (typeof productName !== "string" || !productName.trim()) {
-      toast.error("This recommendation is missing its product name");
+  const addSkinRecommendation = async (recommendation) => {
+    if (!isLogin || !userId) {
+      toast.error("Sign in to add recommendations to your bag.");
       return false;
     }
-    const product = products.find((item) => item.name.trim().toLowerCase() === productName.trim().toLowerCase());
-    if (!product) {
-      toast.error("Product is unavailable");
+    const productId = recommendation?._id;
+    if (!productId) return false;
+    try {
+      await dispatch(cartList({ productid: productId, quantity: 1, type: "post" })).unwrap();
+      await GetBagCount();
+      return true;
+    } catch (error) {
+      toast.error(error?.message || "Unable to add the product to your bag.");
       return false;
     }
-    const success = addDefaultVariant(product.id, false);
-    if (success) toast.success("Added to cart successfully!", { description: product.name });
-    return success;
   };
 
   const contextValue = {
@@ -386,7 +390,6 @@ export default function App() {
       </Modal>
 
 
-      <Toaster position="top-right" richColors />
     </AppProvider>
   );
 }

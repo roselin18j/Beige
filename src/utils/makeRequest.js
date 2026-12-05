@@ -57,8 +57,7 @@ const ApiRequest = {
     delete: async (url) => {
         try {
             const res = await API.delete(url);
-            const decryptRes = AESDecryptResponse(res.data)
-            return decryptRes;
+            return res.data;
         } catch (err) {
             throw err.response?.data || err;
         }

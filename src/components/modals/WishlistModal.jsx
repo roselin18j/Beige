@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import PrivacyRequest from "./PrivacyRequest";
+import AnalysisHistory from "./AnalysisHistory";
 import { money } from "../../data/products.js";
 
 
@@ -38,7 +40,6 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   selectAuthUser,
   selectIsLogin,
-  resetAuth,
 } from "../../redux/slices/authSlices.jsx";
 
 import { useAppContext } from "../../context/AppContext.jsx";
@@ -117,7 +118,9 @@ export default function WishlistModal({
 
   const [activeTab, setActiveTab] = useState(initialTab);
 
-  const [fullName, setFullName] = useState(user?.name || "");
+  const [firstName, setFirstName] = useState(user?.username || user?.name || "");
+  const [lastName, setLastName] = useState(user?.lastname || "");
+  const [address, setAddress] = useState(user?.default_address || "");
   const [mobile, setMobile] = useState(user?.mobile || "");
 
   const [loading, setLoading] = useState(false);
@@ -515,7 +518,6 @@ export default function WishlistModal({
 
 
 
-  const email = user?.email || "";
 
 
   const handleProfileSubmit = async (e) => {
@@ -524,13 +526,13 @@ export default function WishlistModal({
     setError("");
     setSuccess("");
 
-    if (!fullName.trim()) {
+    if (!firstName.trim()) {
       setError("Please enter your full name.");
       return;
     }
 
-    if (!/^[6-9]\d{9}$/.test(mobile)) {
-      setError("Please enter a valid 10-digit mobile number.");
+    if (mobile && !/^\d{6,15}$/.test(mobile)) {
+      setError("Please enter a valid mobile number.");
       return;
     }
 
@@ -538,8 +540,10 @@ export default function WishlistModal({
       setLoading(true);
 
       await onUpdateProfile?.({
-        name: fullName.trim(),
-        mobile,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phoneNumber: mobile,
+        address: address.trim(),
       });
 
       setSuccess(
@@ -555,17 +559,6 @@ export default function WishlistModal({
       setLoading(false);
     }
   };
-
-
-
-  const handleLogout = () => {
-    dispatch(resetAuth());
-
-    onLogout?.();
-
-    navigate("/login");
-  };
-
 
 
 
@@ -639,6 +632,7 @@ export default function WishlistModal({
             { id: "accountModal", label: "Profile" },
             { id: "pastOrderModal", label: "Past orders" },
             { id: "wishlistModal", label: "Wishlist" },
+            ...(isLogin ? [{ id: "analyses", label: "Saved assessments" }] : []),
           ].map((tab) => (
 
             <button
@@ -673,6 +667,8 @@ export default function WishlistModal({
 
 
 
+        {activeTab === "analyses" && isLogin && <AnalysisHistory />}
+
         {activeTab === "accountModal" && (
 
           <div className="py-4">
@@ -690,91 +686,45 @@ export default function WishlistModal({
             </div>
 
 
-            {userData?.username || userData?.email ? (
-
-              <div className="border border-[#E7DCCF] bg-white p-5">
-
-                <div className="mb-5 flex items-center gap-4">
-
-                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F2EAE0] text-xl font-medium uppercase text-[#72543D]">
-                    {(userData?.name || "U").charAt(0)}
-                  </div>
-
-                  <div>
-
-                    <h4 className="text-base font-medium text-[#3F352D]">
-                      {`${userData?.name || ""} ${userData?.lastname || ""}`.trim()}
-                    </h4>
-
-                    <p className="mt-1 text-xs text-[#8B7967]">
-                      Beige Member
-                    </p>
-
-                  </div>
-
-                </div>
-
-
-                <div className="space-y-4 border-t border-[#E7DCCF] pt-5">
-
-                  <div>
-
-                    <p className="text-xs uppercase tracking-wider text-[#9A8775]">
-                      Full Name
-                    </p>
-
-                    <p className="mt-1 text-sm text-[#3F352D]">
-                      {`${userData?.name || ""} ${userData?.lastname || ""}`.trim() || "Not available"}
-                    </p>
-
-                  </div>
-
-
-                  <div>
-
-                    <p className="text-xs uppercase tracking-wider text-[#9A8775]">
-                      Email Address
-                    </p>
-
-                    <p className="mt-1 break-all text-sm text-[#3F352D]">
-                      {userData?.email || "Not available"}
-                    </p>
-
-                  </div>
-
-                </div>
-
-              </div>
-
+            {isLogin ? (
+              <>
+                <form className="space-y-4 border border-[#E7DCCF] bg-white p-5" onSubmit={handleProfileSubmit}>
+                  {[
+                    { label: "First name", value: firstName, setValue: setFirstName, required: true, maxLength: 120 },
+                    { label: "Last name", value: lastName, setValue: setLastName, maxLength: 120 },
+                    { label: "Mobile number", value: mobile, setValue: setMobile, type: "tel", maxLength: 15 },
+                    { label: "Default delivery address", value: address, setValue: setAddress, maxLength: 500 },
+                  ].map(({ label, value, setValue, ...inputProps }) => (
+                    <label key={label} className="block text-sm">
+                      {label}
+                      <input
+                        className="mt-1 w-full border border-[#DFD2C2] p-2"
+                        value={value}
+                        onChange={(event) => setValue(event.target.value)}
+                        {...inputProps}
+                      />
+                    </label>
+                  ))}
+                  {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+                  {success && <p role="status" className="text-sm text-green-800">{success}</p>}
+                  <button type="submit" disabled={loading} className="bg-[#72543D] px-4 py-2 text-sm text-white">
+                    {loading ? "Saving…" : "Save profile"}
+                  </button>
+                </form>
+                <PrivacyRequest />
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="mt-6 w-full border border-[#72543D] py-3 text-sm text-[#72543D]"
+                >
+                  Sign out
+                </button>
+              </>
             ) : (
-
-              <div className="border border-[#E7DCCF] bg-white px-5 py-10 text-center">
-
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F2EAE0] text-xl text-[#72543D]">
-                  <span>U</span>
-                </div>
-
-                <h4 className="mt-4 text-base font-medium text-[#3F352D]">
-                  Profile Not Available
-                </h4>
-
-                <p className="mt-2 text-sm text-[#8B7967]">
-                  Your profile details are not available. Please complete your profile.
-                </p>
-
-              </div>
-
+              <button type="button" onClick={() => navigate("/login")} className="underline">
+                Sign in to manage your account
+              </button>
             )}
-
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-6 flex w-full items-center justify-center gap-2 border border-[#72543D] py-4 text-xs tracking-widest text-[#72543D] transition hover:bg-[#72543D] hover:text-white"
-            >
-              LOGOUT
-            </button>
-
           </div>
 
         )}

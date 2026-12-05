@@ -13,10 +13,13 @@ import { toast } from "sonner";
 import { isVideoFile, validateMediaFile } from "../../utils/mediaUpload.js";
 import { useDispatch, useSelector } from "react-redux";
 import { skinAnalyze } from "../../redux/slices/aiSlice.jsx";
+import FaceCaptureConsent from "./FaceCaptureConsent";
+import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 
 
 const skinQuestions = [
+  { question: "Are you pregnant or breastfeeding?", options: ["No", "Yes", "Prefer not to say"] },
   {
     question: "After cleansing, how does your skin usually feel?",
     options: [
@@ -62,6 +65,9 @@ const hairQuestions = [
 
 export default function SkinTestModal() {
   const { close: onClose, onSkinRecommendation: onAdd } = useAppContext();
+  const [consent, setConsent] = useState(false);
+  const [saveResult, setSaveResult] = useState(false);
+  const isLogin = useSelector(selectIsLogin);
   const [step, setStep] = useState(1);
   const [answers, setAnswers] = useState({});
   const [photo, setPhoto] = useState(null);
@@ -245,7 +251,7 @@ export default function SkinTestModal() {
       return;
     }
 
-    if (loading) return;
+    if (loading || !consent) return;
 
     if (!photo?.file) {
       toast.error("Please upload a face image or video.");
@@ -260,11 +266,13 @@ export default function SkinTestModal() {
       const formData = new FormData();
 
       formData.append("image", photo.file);
+      formData.append("consent", "true");
+      formData.append("saveResult", String(isLogin && saveResult));
       formData.append("answers", JSON.stringify(questionAnswerArray));
 
       const result = await dispatch(skinAnalyze(formData)).unwrap();
 
-      console.log("Skin Analysis Result:", result);
+
 
       if (!result?.success || !result?.data) {
         throw new Error(
@@ -273,6 +281,7 @@ export default function SkinTestModal() {
       }
 
       setAnalysisResult(result.data);
+      if (result.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
 
       toast.success("Your skin analysis completed successfully.");
 
@@ -329,7 +338,7 @@ export default function SkinTestModal() {
   const dynamicProducts = AnalysisResult?.recommendedProducts || [];
   const disclaimer = AnalysisResult?.disclaimer || "";
 
-  const handleAddToBag = (product) => {
+  const handleAddToBag = async (product) => {
     const productKey = String(product?._id || product?.productname || "");
     if (!productKey || addedProducts.includes(productKey)) return;
 
@@ -338,10 +347,11 @@ export default function SkinTestModal() {
       return;
     }
 
-    const success = onAdd(product);
+    const success = await onAdd(product);
 
     if (success) {
       setAddedProducts((prev) => [...prev, productKey]);
+      toast.success("Added to your bag.");
     }
   };
 
@@ -710,7 +720,9 @@ export default function SkinTestModal() {
               </>
             )}
 
-            {step === 3 && (
+            {step === 3 && !consent && <FaceCaptureConsent onAgree={() => setConsent(true)} />}
+
+            {step === 3 && consent && (
               <>
                 <p className="mb-6 text-sm leading-7 max-[550px]:leading-5 text-[#806D5B]">
                   Upload a clear face image or short video in natural light, with your face
@@ -826,10 +838,12 @@ export default function SkinTestModal() {
                   </p>
                 )}
 
-                <p className="mt-6 text-xs leading-5 max-[550px]:leading-4 text-[#806D5B] ">
-                  Beige does not save the upload to your account. It is sent to the
-                  AI provider only when you request an AI feature.
-                </p>
+                {isLogin && (
+                  <label className="mt-4 flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={saveResult} onChange={(event) => setSaveResult(event.target.checked)} />
+                    Save my assessment to my account
+                  </label>
+                )}
 
               </>
             )}
@@ -867,7 +881,7 @@ export default function SkinTestModal() {
             <button
               type="button"
               onClick={handleContinue}
-              disabled={loading}
+              disabled={loading || (step === 3 && !consent)}
               className={`bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330] flex items-center justify-center gap-2 ${loading ? "cursor-not-allowed opacity-70" : ""
                 }`}
             >

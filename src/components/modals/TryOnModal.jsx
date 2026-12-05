@@ -1,3 +1,6 @@
+import { aiAnalyze } from "../../api/Aianalyze";
+import FaceCaptureConsent from "./FaceCaptureConsent";
+import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { useEffect, useRef, useState } from "react";
 import { X, Camera, Upload, ImagePlus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -43,15 +46,35 @@ export default function TryOnModal({
   const [cameraOpen, setCameraOpen] = useState(false);
 
   const [photoConsent, setPhotoConsent] = useState(false);
-  const [sendConsent, setSendConsent] = useState(false);
+  const [saveResult, setSaveResult] = useState(false);
+  const isLogin = useSelector(selectIsLogin);
 
-  const [lip, setLip] = useState("classic-red");
-  const [foundation, setFoundation] = useState("honey");
+  const [lip, setLip] = useState("none");
+  const [foundation, setFoundation] = useState("none");
+  const [catalog, setCatalog] = useState([]);
+  const [look, setLook] = useState("Everyday");
 
   const [result, setResult] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    let active = true;
+    aiAnalyze.shades().then(({ shades }) => {
+      if (active && Array.isArray(shades)) setCatalog(shades);
+    }).catch(() => { /* The general colour palette remains available. */ });
+    return () => { active = false; };
+  }, []);
+
+  const optionsFor = (role, defaults) => {
+    const shades = catalog.filter((shade) => shade.role === role);
+    return shades.length ? [defaults[0], ...shades] : defaults;
+  };
+  const lips = optionsFor("lipstick", lipColours);
+  const foundations = optionsFor("foundation", foundationShades);
+  const lipChoice = lips.find(({ id }) => id === lip) || lips[0];
+  const foundationChoice = foundations.find(({ id }) => id === foundation) || foundations[0];
 
   // ---------- cleanup ----------
   imageRef.current = image;
@@ -75,8 +98,7 @@ export default function TryOnModal({
     setFile(null);
     setImage(null);
     setResult(null);
-    setPhotoConsent(false);
-    setSendConsent(false);
+
   };
 
   // ---------- camera ----------
@@ -175,6 +197,7 @@ export default function TryOnModal({
 
 
   const handleGenerate = async () => {
+    if (!photoConsent || loading) return;
     if (!file) {
       toast.error("Please add an image or video first.");
       return;
@@ -187,14 +210,17 @@ export default function TryOnModal({
       const formData = new FormData();
 
       formData.append("image", file);
-      formData.append("lipColor", lip);
-      formData.append("foundationShade", foundation);
+      formData.append("consent", "true");
+      formData.append("saveResult", String(isLogin && saveResult));
+      formData.append("lipColor", lipChoice.name);
+      formData.append("foundationShade", foundationChoice.name);
+      formData.append("look", look);
 
       const payload = await dispatch(
         makeupBaseAnalyze(formData)
       ).unwrap();
 
-      console.log("Makeup AI Result:", payload);
+
 
       if (!payload?.success || !payload?.data) {
         throw new Error(
@@ -202,6 +228,7 @@ export default function TryOnModal({
         );
       }
 
+      if (payload.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
       setResult({
         ...payload.data,
         selectedOptions: payload.selectedOptions,
@@ -234,23 +261,12 @@ export default function TryOnModal({
   };
 
 
-  useEffect(() => {
-    console.log("Lip State Updated:", lip);
-  }, [lip]);
-
-  useEffect(() => {
-    console.log("Foundation State Updated:", foundation);
-  }, [foundation]);
-
   const canContinue = Boolean(image && photoConsent);
   const canGenerate = Boolean(
     image &&
-    sendConsent &&
+    photoConsent &&
     !loading &&
-    lip &&
-    lip !== "none" &&
-    foundation &&
-    foundation !== "none"
+    (lipChoice.id !== "none" || foundationChoice.id !== "none")
   );
 
   // ---------- small UI pieces ----------
@@ -290,7 +306,7 @@ export default function TryOnModal({
     <div className="flex max-h-[90vh] w-full flex-col overflow-hidden">
       {/* HEADER */}
       <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4 sm:px-7">
-        <h2 className="font-serif text-2xl text-ink">Beige AI try-on</h2>
+        <h2 className="font-serif text-2xl text-ink">AI Look Advisor</h2>
 
         <button
           type="button"
@@ -305,7 +321,8 @@ export default function TryOnModal({
       {/* =============================
           STEP 1 - PHOTO
       ============================= */}
-      {step === 1 && (
+      {step === 1 && !photoConsent && <FaceCaptureConsent onAgree={() => setPhotoConsent(true)} />}
+      {step === 1 && photoConsent && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-4 text-sm text-muted">
             Use a clear front-facing image or short video in natural light, with your face and
@@ -437,24 +454,6 @@ export default function TryOnModal({
             onChange={onFileChange}
           />
 
-          <label className="mt-5 flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={photoConsent}
-              onChange={(e) => setPhotoConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-mocha"
-            />
-            <span className="text-xs leading-5 text-ink">
-              I own this image or video or have permission to use it, and agree to send
-              it to the AI provider for analysis and cosmetic recommendations.
-            </span>
-          </label>
-
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Beige does not save the upload to your account. It is sent to the AI
-            provider only when you request an AI feature.
-          </p>
-
           {!aiAvailable && (
             <div className="mt-4">
               <Notice>
@@ -485,13 +484,23 @@ export default function TryOnModal({
       {step === 2 && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-5 text-sm text-muted">
-            Choose a lip colour, a foundation shade, or both. These are preview
-            colours, independent of product availability.
+            Choose a lip colour, a foundation shade, or both. Screen colours are approximate.
           </p>
+
+          <label className="mb-4 block text-sm text-ink">
+            Look
+            <select value={look} onChange={(event) => { setLook(event.target.value); setResult(null); }}
+              className="ml-3 rounded border border-line bg-white p-2">
+              {["Everyday", "Celebrity-inspired", "Professional", "Bridal", "Party", "Festive",
+                "Date night", "No-makeup", "Glam", "Monsoon-proof", "Photoshoot"].map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
 
           <p className="mb-2 text-xs font-medium text-ink">Lip colour</p>
           <div className="mb-4 flex flex-wrap gap-2">
-            {lipColours.map((item) => (
+            {lips.map((item) => (
               <Chip
                 key={item.id}
                 item={item}
@@ -503,7 +512,7 @@ export default function TryOnModal({
 
           <p className="mb-2 text-xs font-medium text-ink">Foundation</p>
           <div className="mb-5 flex flex-wrap gap-2">
-            {foundationShades.map((item) => (
+            {foundations.map((item) => (
               <Chip
                 key={item.id}
                 item={item}
@@ -956,18 +965,12 @@ export default function TryOnModal({
             this is not an exact shade match.
           </p>
 
-          <label className="mt-4 flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={sendConsent}
-              onChange={(e) => setSendConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-mocha"
-            />
-            <span className="text-xs leading-5 text-ink">
-              I agree to send my permitted image or video to the AI provider
-              for makeup analysis and recommendations.
-            </span>
-          </label>
+          {isLogin && (
+            <label className="mt-4 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={saveResult} onChange={(event) => setSaveResult(event.target.checked)} />
+              Save my assessment to my account
+            </label>
+          )}
 
           <div className="mt-5 flex items-center justify-between">
             <button

@@ -49,7 +49,6 @@ export default function Login() {
 
   const loginStatus = useSelector(selectIsLogin);
 
-  console.log("selectIsLogin---", loginStatus);
 
 
   const formik = useFormik({

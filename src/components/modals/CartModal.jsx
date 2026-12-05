@@ -50,7 +50,6 @@ const roundMoney = (amount) => Math.round((Number(amount) + Number.EPSILON) * 10
 
 export default function CartModal() {
   const {
-    updateCartQuantity: onUpdateQuantity,
     close: onClose,
     GetBagCount: onBagCountChange,
   } = useAppContext();
@@ -61,6 +60,8 @@ export default function CartModal() {
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const [updatingQuantity, setUpdatingQuantity] = useState(false);
+  const [shippingRate, setShippingRate] = useState(null);
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
@@ -214,6 +215,14 @@ export default function CartModal() {
   };
 
   useEffect(() => {
+    let active = true;
+    commonApi.checkoutSettings().then(({ Shipping }) => {
+      if (active) setShippingRate(Number(Shipping) || 0);
+    }).catch(() => { /* Shipping will be calculated by checkout if settings are unavailable. */ });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (isLogin && userData?.id) {
       GetCart();
     }
@@ -251,11 +260,21 @@ export default function CartModal() {
      Quantity change (lines are re-priced from `pricing` in the memo)
   ------------------------------------------------------------------ */
   const handleQuantity = async (key, nextQty) => {
-    await clearCoupon(true);
-    setCartProducts((prev) =>
-      prev.map((p) => (p._id === key ? { ...p, quantity: nextQty } : p))
-    );
-    onUpdateQuantity?.(key, nextQty);
+    const item = cartProducts.find((product) => product._id === key);
+    if (!item?.productid?._id || updatingQuantity) return;
+    setUpdatingQuantity(true);
+    try {
+      await dispatch(cartList({
+        productid: item.productid._id,
+        quantity: nextQty,
+        type: "update",
+      })).unwrap();
+      await GetCart();
+    } catch (error) {
+      toast.error(error?.message || "Unable to update the quantity.");
+    } finally {
+      setUpdatingQuantity(false);
+    }
   };
 
   /* ------------------------------------------------------------------
@@ -284,6 +303,7 @@ export default function CartModal() {
   ------------------------------------------------------------------ */
   const handlePay = async () => {
     try {
+      if (updatingQuantity) return;
       if (!isLogin || !userData?.id) {
         toast.error("Please login first");
         navigate("/login");
@@ -505,17 +525,10 @@ export default function CartModal() {
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
-  // Checkout calculates shipping eligibility from the original item subtotal.
-  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - originalSubtotal, 0);
-  const progress = Math.min((originalSubtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
-  const couponTotal = Number(appliedCoupon?.totalAmount);
-  const couponOfferSavings = Number(appliedCoupon?.offerDiscount);
-  const offerSavingsNotInCouponQuote = Number.isFinite(couponOfferSavings)
-    ? Math.max(0, offerSavings - couponOfferSavings)
-    : offerSavings;
-  const displayedTotal = Number.isFinite(couponTotal)
-    ? roundMoney(Math.max(0, couponTotal - offerSavingsNotInCouponQuote))
-    : subtotal;
+  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - subtotal, 0);
+  const progress = Math.min((subtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
+  const shipping = appliedCoupon?.effectiveShippingCharge ?? (remaining > 0 ? shippingRate : 0);
+  const displayedTotal = appliedCoupon?.totalAmount ?? roundMoney(subtotal + (shipping ?? 0));
 
   const inputCls =
     "w-full rounded-md border border-line px-3 py-2 text-[12px] outline-none focus:border-mocha";
@@ -782,17 +795,11 @@ export default function CartModal() {
           <div className="flex items-center justify-between text-muted">
             <span>Shipping</span>
             <span>
-              {appliedCoupon
-                ? appliedCoupon.effectiveShippingCharge > 0
-                  ? money(appliedCoupon.effectiveShippingCharge)
-                  : "Free"
-                : remaining === 0
-                ? "Free"
-                : "Calculated at checkout"}
+              {shipping === null ? "Calculated at checkout" : shipping > 0 ? money(shipping) : "Free"}
             </span>
           </div>
 
-          {appliedCoupon?.discountAmount > 0 && (
+          {appliedCoupon?.discountAmount > 0 && appliedCoupon.coupon?.type !== "FREE_SHIPPING" && (
             <div className="flex items-center justify-between text-green-700">
               <span>Coupon savings</span>
               <span>−{money(appliedCoupon.discountAmount)}</span>
@@ -837,7 +844,7 @@ export default function CartModal() {
         <button
           type="button"
           onClick={handlePay}
-          disabled={couponLoading}
+          disabled={couponLoading || updatingQuantity}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-mocha text-[11px] font-medium tracking-wide text-white transition hover:bg-[#59412e]"
         >
           PROCEED TO CHECKOUT
