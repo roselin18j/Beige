@@ -1,6 +1,65 @@
 import { useEffect, useState } from "react";
 import { aiAnalyze } from "../../api/Aianalyze";
 
+const assessmentDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+function skinResult(scan) {
+  return scan.analysis?.skinAnalysis || scan.analysis || {};
+}
+
+function VisibleConcerns({ concerns }) {
+  const items = Array.isArray(concerns) ? concerns.filter((item) => typeof item?.concern === "string") : [];
+  if (!items.length) return <p className="mt-2 text-sm text-muted">No visible concerns recorded.</p>;
+  return (
+    <ul className="mt-2 space-y-1 text-sm">
+      {items.map((item, index) => (
+        <li key={index}>
+          {item.concern}{typeof item.observation === "string" && item.observation && ` · ${item.observation}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProgressComparison({ scans }) {
+  const [firstId, setFirstId] = useState(scans[1]._id);
+  const [secondId, setSecondId] = useState(scans[0]._id);
+  const first = scans.find((scan) => scan._id === firstId);
+  const second = scans.find((scan) => scan._id === secondId);
+  const date = (scan) => assessmentDate.format(new Date(scan.createdAt));
+
+  return (
+    <details className="mb-3 border border-[#DFD2C2] bg-white p-3">
+      <summary className="cursor-pointer text-sm font-medium">Compare skin assessments</summary>
+      <p className="mt-2 text-sm text-muted">Use similarly lit photos when comparing results.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {[
+          { label: "First assessment", selected: first, change: setFirstId, omit: secondId },
+          { label: "Second assessment", selected: second, change: setSecondId, omit: firstId },
+        ].map(({ label, selected, change, omit }) => {
+          const result = skinResult(selected);
+          return (
+            <section key={label} className="min-w-0 rounded border border-line p-2">
+              <label className="block text-sm">
+                {label}
+                <select value={selected._id} onChange={(event) => change(event.target.value)}
+                  className="mt-1 w-full border border-line bg-white p-1">
+                  {scans.map((scan) => (
+                    <option key={scan._id} value={scan._id} disabled={scan._id === omit}>{date(scan)}</option>
+                  ))}
+                </select>
+              </label>
+              {typeof result.skinType === "string" && result.skinType && <p className="mt-2 text-sm">Skin type · {result.skinType}</p>}
+              {typeof result.summary === "string" && <p className="mt-2 text-sm">{result.summary}</p>}
+              <VisibleConcerns concerns={result.visibleConcerns} />
+            </section>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 function AssessmentFeedback({ scan, onChange }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -67,13 +126,16 @@ export default function AnalysisHistory() {
     setAnalyses((current) => current.map((scan) => scan._id === id ? { ...scan, feedback } : scan));
   }
 
+  const skinScans = (analyses || []).filter((scan) => scan.mode === "skin" && Number.isFinite(Date.parse(scan.createdAt)));
+
   return (
     <section aria-label="Saved assessments">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!analyses && !error && <p role="status">Loading assessments…</p>}
       {analyses?.length === 0 && <p>You haven’t saved any assessments yet.</p>}
+      {skinScans.length > 1 && <ProgressComparison scans={skinScans} />}
       {analyses?.map((scan) => {
-        const skin = scan.analysis?.skinAnalysis || scan.analysis || {};
+        const skin = skinResult(scan);
         const makeup = scan.makeup || {};
         const summary = scan.mode === "skin" ? skin.summary : makeup.finalSuggestion;
         return (
@@ -83,13 +145,7 @@ export default function AnalysisHistory() {
               {" · "}{new Date(scan.createdAt).toLocaleDateString()}
             </summary>
             {typeof summary === "string" && <p className="mt-2 text-sm">{summary}</p>}
-            {Array.isArray(skin.visibleConcerns) && (
-              <ul className="mt-2 space-y-1 text-sm">
-                {skin.visibleConcerns.filter((item) => typeof item?.concern === "string").map((item, index) => (
-                  <li key={index}>{item.concern} {typeof item.observation === "string" && `· ${item.observation}`}</li>
-                ))}
-              </ul>
-            )}
+            {scan.mode === "skin" && <VisibleConcerns concerns={skin.visibleConcerns} />}
             {scan.recommendedProducts?.length > 0 && (
               <ul className="mt-2 space-y-1 text-sm">
                 {scan.recommendedProducts.map((product, index) => (

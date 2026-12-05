@@ -1,3 +1,5 @@
+import LiveMakeupPreview from "./LiveMakeupPreview";
+import LookRecipes from "./LookRecipes";
 import { aiAnalyze } from "../../api/Aianalyze";
 import FaceCaptureConsent from "./FaceCaptureConsent";
 import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
@@ -33,13 +35,14 @@ export default function TryOnModal({
   onGenerate,
   aiAvailable = true,
 }) {
-  const { close: onClose } = useAppContext();
+  const { close: onClose, GetBagCount } = useAppContext();
   const inputRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const cameraRequest = useRef(0);
   const imageRef = useRef(null);
 
+  const [livePreview, setLivePreview] = useState(false);
   const [step, setStep] = useState(1); // 1 = photo, 2 = makeup shades
   const [file, setFile] = useState(null);
   const [image, setImage] = useState(null);
@@ -53,6 +56,7 @@ export default function TryOnModal({
   const [lip, setLip] = useState("none");
   const [foundation, setFoundation] = useState("none");
   const [catalog, setCatalog] = useState([]);
+  const [recipes, setRecipes] = useState([]);
   const [look, setLook] = useState("Everyday");
 
   const [result, setResult] = useState(null);
@@ -65,6 +69,9 @@ export default function TryOnModal({
     aiAnalyze.shades().then(({ shades }) => {
       if (active && Array.isArray(shades)) setCatalog(shades);
     }).catch(() => { /* The general colour palette remains available. */ });
+    aiAnalyze.recipes().then((answer) => {
+      if (active && Array.isArray(answer.recipes)) setRecipes(answer.recipes);
+    }).catch(() => { /* The AI look selector is still available. */ });
     return () => { active = false; };
   }, []);
 
@@ -328,11 +335,19 @@ export default function TryOnModal({
         </button>
       </div>
 
-      {/* =============================
-          STEP 1 - PHOTO
-      ============================= */}
-      {step === 1 && !photoConsent && <FaceCaptureConsent onAgree={() => setPhotoConsent(true)} />}
-      {step === 1 && photoConsent && (
+      {livePreview && <LiveMakeupPreview lips={lips} foundations={foundations} onBack={() => setLivePreview(false)} />}
+      {!livePreview && step === 1 && !photoConsent && (
+        <div className="min-h-0 overflow-y-auto">
+          <LookRecipes recipes={recipes} isLogin={isLogin} onAdded={GetBagCount} />
+          <div className="px-5 pt-3 sm:px-7">
+            <button type="button" onClick={() => setLivePreview(true)} className="border border-mocha px-4 py-2 text-sm">
+              Try live shades
+            </button>
+          </div>
+          <FaceCaptureConsent onAgree={() => setPhotoConsent(true)} />
+        </div>
+      )}
+      {!livePreview && step === 1 && photoConsent && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-4 text-sm text-muted">
             Use a clear front-facing image or short video in natural light, with your face and

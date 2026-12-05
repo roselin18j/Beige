@@ -32,18 +32,12 @@ src/
     modals/              Cart, Wishlist, Product detail, Login, Skin test, Try-on
 ```
 
-## Common changes
+## Catalog and checkout
 
-- **Products / prices:** edit `src/data/products.js`. Products without an `image` show a beige bottle placeholder (`kind`: `bottle`, `jar` or `tall`).
-- **Free shipping threshold:** `FREE_SHIPPING_THRESHOLD` in `products.js`.
-- **Colours / fonts:** CSS variables at the top of `styles.css`.
+Manage product data and recipes in the admin panel. The storefront reads catalog, cart, order and assessment data from Beige Backend. Set `VITE_API_BASE_URL` to the backend origin and `VITE_USER_ENDPOINT` to `/user` for local development.
 
-## Not wired up yet (placeholders with `TODO` comments)
+## Live shade preview
 
-- Checkout / Razorpay payment — `modals/CartModal.jsx`
-- Login / authentication — `modals/LoginModal.jsx`
-- Skin & hair test recommendations — `modals/SkinTestModal.jsx`
-- AI makeup try-on — `modals/TryOnModal.jsx`
+Open **AI Look Advisor → Try live shades** and enable the camera. The preview needs HTTPS or localhost and a browser with WebAssembly and camera access. MediaPipe runs face tracking in the browser and draws the selected colours over the live feed.
 
-Cart and wishlist live in React state only, so they reset on page reload.
-Product and hero images are hot-linked sample images and should be replaced with your own.
+The preview loads its versioned WebAssembly runtime from jsDelivr and its face landmark model from Google by default. For a self-hosted setup, set `VITE_FACE_LANDMARKER_WASM_URL` to the directory containing the matching runtime files and `VITE_FACE_LANDMARKER_MODEL_URL` to the model file URL.
