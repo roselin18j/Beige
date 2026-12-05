@@ -1,6 +1,38 @@
 import { useEffect, useState } from "react";
 import { aiAnalyze } from "../../api/Aianalyze";
 
+function AssessmentFeedback({ scan, onChange }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function save(event) {
+    setSaving(true);
+    setError("");
+    try {
+      const { feedback } = await aiAnalyze.feedback(scan._id, event.target.value);
+      onChange(scan._id, feedback);
+    } catch (err) {
+      setError(err?.message || "Unable to save your feedback.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="mt-3 border-t border-[#DFD2C2] pt-3 text-sm">
+      <label>
+        Was this assessment accurate?
+        <select className="ml-2 border border-[#DFD2C2] bg-white p-1" disabled={saving}
+          value={scan.feedback?.assessment || ""} onChange={save}>
+          <option value="" disabled>Choose feedback</option>
+          <option value="ACCURATE">Accurate</option>
+          <option value="INACCURATE">Inaccurate</option>
+          <option value="SAFETY_CONCERN">Flag a safety concern</option>
+        </select>
+      </label>
+      {error && <p role="alert" className="mt-1 text-red-700">{error}</p>}
+    </div>
+  );
+}
+
 export default function AnalysisHistory() {
   const [analyses, setAnalyses] = useState(null);
   const [error, setError] = useState("");
@@ -31,6 +63,10 @@ export default function AnalysisHistory() {
     }
   }
 
+  function updateFeedback(id, feedback) {
+    setAnalyses((current) => current.map((scan) => scan._id === id ? { ...scan, feedback } : scan));
+  }
+
   return (
     <section aria-label="Saved assessments">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -49,8 +85,8 @@ export default function AnalysisHistory() {
             {typeof summary === "string" && <p className="mt-2 text-sm">{summary}</p>}
             {Array.isArray(skin.visibleConcerns) && (
               <ul className="mt-2 space-y-1 text-sm">
-                {skin.visibleConcerns.map((item, index) => (
-                  <li key={index}>{item.concern} {item.observation && `· ${item.observation}`}</li>
+                {skin.visibleConcerns.filter((item) => typeof item?.concern === "string").map((item, index) => (
+                  <li key={index}>{item.concern} {typeof item.observation === "string" && `· ${item.observation}`}</li>
                 ))}
               </ul>
             )}
@@ -61,6 +97,7 @@ export default function AnalysisHistory() {
                 ))}
               </ul>
             )}
+            <AssessmentFeedback scan={scan} onChange={updateFeedback} />
           </details>
         );
       })}
