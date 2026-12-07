@@ -1,6 +1,7 @@
 import ApiRequest from "../utils/makeRequest";
 import { env } from "../utils/env";
 
+const googleUrl = `${env.api_base_url}${env.user_end_point}/api/auth/google`;
 const deletionUrl = `${env.api_base_url}${env.user_end_point}/api/account/deletion-request`;
 
 export const UserAuthApi = {
@@ -70,6 +71,7 @@ export const UserAuthApi = {
     )
   },
 
-  googleUrl: `${env.api_base_url}/${env.user_end_point}/auth/google`,
+  googleChallenge: () => ApiRequest.get(googleUrl),
+  googleLogin: (credential, challenge) => ApiRequest.post(googleUrl, { credential, challenge }),
 
 };

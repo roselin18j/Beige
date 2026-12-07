@@ -63,32 +63,68 @@ function ProgressComparison({ scans }) {
 function AssessmentFeedback({ scan, onChange }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [assessment, setAssessment] = useState(scan.feedback?.assessment || "");
+  const [part, setPart] = useState(scan.feedback?.part || "");
+  const [comment, setComment] = useState(scan.feedback?.comment || "");
+  const needsDetails = assessment && assessment !== "ACCURATE";
+
   async function save(event) {
+    event.preventDefault();
     setSaving(true);
     setError("");
+    setSaved(false);
     try {
-      const { feedback } = await aiAnalyze.feedback(scan._id, event.target.value);
+      const { feedback } = await aiAnalyze.feedback(scan._id, {
+        assessment, part: needsDetails ? part : "", comment: needsDetails ? comment : "",
+      });
       onChange(scan._id, feedback);
+      setSaved(true);
     } catch (err) {
       setError(err?.message || "Unable to save your feedback.");
     } finally {
       setSaving(false);
     }
   }
+
   return (
-    <div className="mt-3 border-t border-[#DFD2C2] pt-3 text-sm">
-      <label>
-        Was this assessment accurate?
-        <select className="ml-2 border border-[#DFD2C2] bg-white p-1" disabled={saving}
-          value={scan.feedback?.assessment || ""} onChange={save}>
-          <option value="" disabled>Choose feedback</option>
-          <option value="ACCURATE">Accurate</option>
-          <option value="INACCURATE">Inaccurate</option>
-          <option value="SAFETY_CONCERN">Flag a safety concern</option>
-        </select>
-      </label>
-      {error && <p role="alert" className="mt-1 text-red-700">{error}</p>}
-    </div>
+    <form onSubmit={save} className="mt-3 space-y-2 border-t border-[#DFD2C2] pt-3 text-sm">
+      <fieldset className="space-y-2" disabled={saving}>
+        <label className="block">
+          Was this assessment accurate?
+          <select className="ml-2 border border-[#DFD2C2] bg-white p-1" required
+            value={assessment} onChange={(event) => { setAssessment(event.target.value); setSaved(false); }}>
+            <option value="" disabled>Choose feedback</option>
+            <option value="ACCURATE">Accurate</option>
+            <option value="INACCURATE">Inaccurate</option>
+            <option value="SAFETY_CONCERN">Flag a safety concern</option>
+          </select>
+        </label>
+        {needsDetails && <>
+          <label className="block">
+            Which part?
+            <select className="ml-2 border border-[#DFD2C2] bg-white p-1" value={part}
+              onChange={(event) => { setPart(event.target.value); setSaved(false); }}>
+              <option value="">Select if applicable</option>
+              <option value="SKIN_TYPE">Skin type</option>
+              <option value="CONCERN">Concern</option>
+              <option value="SHADE">Shade</option>
+              <option value="PRODUCT">Product</option>
+            </select>
+          </label>
+          <label className="block">
+            Comment
+            <textarea className="mt-1 block w-full border border-[#DFD2C2] bg-white p-2" maxLength={500}
+              value={comment} onChange={(event) => { setComment(event.target.value); setSaved(false); }} />
+          </label>
+        </>}
+        <button type="submit" disabled={!assessment} className="underline disabled:opacity-50">
+          {saving ? "Saving…" : "Save feedback"}
+        </button>
+      </fieldset>
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {saved && <p role="status">Feedback saved.</p>}
+    </form>
   );
 }
 

@@ -6,10 +6,11 @@ const recipeUrl = `${env.api_base_url}${env.user_end_point}/api/ai/look-recipes`
 const historyUrl = `${env.api_base_url}${env.user_end_point}/api/ai/analyses`;
 
 export const aiAnalyze = {
+  config: (module = "skin") => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/v1/ai/config`, { module }),
   recipes: () => ApiRequest.get(recipeUrl),
-  addKit: (slug) => ApiRequest.post(`${recipeUrl}/${encodeURIComponent(slug)}/kit`),
+  addKit: (slug, scanId, ownedRoles, matchToken) => ApiRequest.post(`${recipeUrl}/${encodeURIComponent(slug)}/kit`, { scanId, ownedRoles, matchToken }),
   shades: () => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/ai/shades`),
-  feedback: (id, assessment) => ApiRequest.post(`${historyUrl}/${encodeURIComponent(id)}/feedback`, { assessment }),
+  feedback: (id, feedback) => ApiRequest.post(`${historyUrl}/${encodeURIComponent(id)}/feedback`, feedback),
   history: () => ApiRequest.get(historyUrl),
   deleteHistory: () => ApiRequest.delete(historyUrl),
   skinAnalyze: (payload) => {
@@ -19,6 +20,7 @@ export const aiAnalyze = {
     );
   },
 
+  skinFollowUp: (payload) => ApiRequest.post(`${env.api_base_url}${env.user_end_point}/skinAnalyze/follow-up`, payload),
   makeupBaseAnalyze: (payload) => {
     return ApiRequest.postFormData(
       `${env.api_base_url}${env.user_end_point}/makeupBaseAnalyze`,

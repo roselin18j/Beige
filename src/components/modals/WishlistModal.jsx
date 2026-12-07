@@ -60,6 +60,7 @@ const initialReturnForm = {
   productIndex: "",
   detailIndex: "",
   productId: "",
+  variantId: "",
   productName: "",
   size: "",
   shade: "",
@@ -169,7 +170,12 @@ export default function WishlistModal({
         return;
       }
 
-      const selectedVariant = product.variants?.[0];
+      const availableVariants = (product.variants || []).filter((variant) => variant.stock > 0);
+      if (availableVariants.length > 1) {
+        onView(product.id);
+        return;
+      }
+      const [selectedVariant] = availableVariants;
 
       if (!selectedVariant?.id) {
         toast.error("Product variant not available");
@@ -292,6 +298,7 @@ export default function WishlistModal({
               detailIndex,
 
               productId,
+              variantId: product.variantId || "",
 
               productName:
                 product.productname || "Product",
@@ -396,6 +403,7 @@ export default function WishlistModal({
       items: [
         {
           productId: returnForm.productId,
+          variantId: returnForm.variantId,
           productName: returnForm.productName,
           quantity,
           size: returnForm.size,
@@ -1508,6 +1516,7 @@ export default function WishlistModal({
                       productIndex,
                       detailIndex,
                       productId: selectedItem.productId,
+                      variantId: selectedItem.variantId,
                       productName: selectedItem.productName,
                       size: selectedItem.size,
                       shade: selectedItem.shade,

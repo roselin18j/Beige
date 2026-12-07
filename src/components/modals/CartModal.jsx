@@ -74,9 +74,10 @@ export default function CartModal() {
   ------------------------------------------------------------------ */
   const lines = useMemo(() => {
     return (cartProducts || [])
-      .filter((item) => item && item.productid)
+      .filter((item) => item?._id)
       .map((item) => {
-        const product = item.productid;
+        const product = item.productid || {};
+        const option = item.variant;
         const pricing = item.pricing || null;
         const parsedQuantity = Number(item.quantity);
         const qty = Number.isFinite(parsedQuantity) && parsedQuantity > 0
@@ -110,21 +111,23 @@ export default function CartModal() {
           category: product.category || "",
           product: {
             id: product._id,
-            name: product.productname,
+            name: product.productname || "Unavailable product",
             image: product.productimages?.[0]?.media || "",
           },
           variant: {
-            id: product._id,
+            id: option?.id || item.variantId,
             price: unitFinal, // final unit price
             originalPrice: unitOriginal,
             gstPrice: Number(product.gstPrice || 0),
-            size: product.size || "",
-            shade: product.shade || "",
+            size: option?.size || "",
+            shade: option?.shade || "",
             discount_price: Number(product.discount_price || 0),
-            label: "",
-            color: null,
+            label: option?.label || "",
+            color: option?.color || null,
+            stock: option?.stock ?? 0,
           },
           qty,
+          available: item.available !== false && Boolean(item.productid),
           offer: offerActive
             ? {
                 name: pricing.offerName,
@@ -158,7 +161,7 @@ export default function CartModal() {
       ).unwrap();
 
       setCartProducts(
-        (res?.data?.product || []).filter((i) => i && i.productid)
+        (res?.data?.product || []).filter((i) => i?._id)
       );
 
       const savedCode = res?.data?.promoCode;
@@ -233,12 +236,12 @@ export default function CartModal() {
      Delete item
   ------------------------------------------------------------------ */
   const handleDelete = async (item) => {
-    if (!item?.productid?._id) return;
+    if (!item?._id) return;
 
     try {
       const payload = {
         userid: userData.id,
-        productid: item.productid._id,
+        lineId: item._id,
         type: "delete",
       };
 
@@ -261,11 +264,11 @@ export default function CartModal() {
   ------------------------------------------------------------------ */
   const handleQuantity = async (key, nextQty) => {
     const item = cartProducts.find((product) => product._id === key);
-    if (!item?.productid?._id || updatingQuantity) return;
+    if (!item?._id || updatingQuantity) return;
     setUpdatingQuantity(true);
     try {
       await dispatch(cartList({
-        productid: item.productid._id,
+        lineId: item._id,
         quantity: nextQty,
         type: "update",
       })).unwrap();
@@ -364,10 +367,10 @@ export default function CartModal() {
       setAppliedCoupon(checkout.totalAmount ? checkout : null);
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: rpOrder.razorpayKeyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: rpOrder.amount, // already in paise from backend
         currency: rpOrder.currency,
-        name: "NEWME",
+        name: "Beige",
         description: "Beauty and Skincare Products",
         order_id: rpOrder.razorpayOrderId,
         prefill: {
@@ -378,56 +381,18 @@ export default function CartModal() {
 
         handler: async function (response) {
           try {
-            const orderData = {
-              product: lines.map((item) => ({
-                productid: item.product.id,
-                category: item.category,
-                productname: item.product.name,
-                productimages: item.product.image,
-                productdetails: [
-                  {
-                    price: item.variant.price, // final unit price (after offer)
-                    originalPrice: item.variant.originalPrice,
-                    offerName: item.offer?.name || "",
-                    gstPrice: item.variant.gstPrice,
-                    size: item.variant.size,
-                    shade: item.variant.shade,
-                    quantity: item.qty,
-                    discount_price: item.variant.discount_price,
-                  },
-                ],
-              })),
-
-              delivery_Address: deliveryAddress,
-
-              productStatus: "Ordered",
-              shippingCharge: Number(checkout.shippingCharge || 0),
-              gstPercentage: Number(checkout.gstPercentage || 0),
-              totalDiscount: Number(checkout.discountAmount || 0),
-              offerDiscount: offerSavings,
-              subtotal: Number(checkout.subtotal || subtotal),
-              taxAmount: Number(checkout.taxAmount || 0),
-              barcode: "",
-              couponDiscount: Number(checkout.couponDiscount || 0),
-              couponDiscountAmount: Number(checkout.discountAmount || 0),
-              promoCode: checkout.coupon?.code || checkout.promoCode || "",
-              deliveryDate: null,
-            };
-
             const verifyResponse = await dispatch(
               verifyPayment({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
-                userid: userData.id,
-                orderData,
               })
             ).unwrap();
 
             const verifyData = verifyResponse?.data ?? verifyResponse;
 
             if (verifyResponse?.success || verifyData?.success) {
-              toast.success("Payment successful!");
+              toast.success(verifyResponse?.message || "Payment received.");
               await GetCart();
               onBagCountChange?.();
               onClose?.();
@@ -577,7 +542,7 @@ export default function CartModal() {
       <div className="min-h-40 flex-1 overflow-y-auto px-6 max-[768px]:px-3 max-[768px]:pt-4">
         <div className="divide-y divide-line">
           {lines.map(
-            ({ key, product: p, variant, qty, offer, originalTotal, lineTotal, lineSavings }) => (
+            ({ key, product: p, variant, qty, available, offer, originalTotal, lineTotal, lineSavings }) => (
               <article key={key} className="flex gap-3 py-5 sm:gap-4">
                 <div className="relative h-[100px] w-[88px] shrink-0 overflow-hidden rounded-md bg-[#f1e8dc] sm:h-[112px] sm:w-[100px]">
                   <img
@@ -600,7 +565,9 @@ export default function CartModal() {
                       </h3>
 
                       <div className="shrink-0 text-right">
-                        {offer && (
+                        {!available && <p className="mt-2 text-xs text-red-700" role="status">This option is unavailable. Remove it or reduce the quantity.</p>}
+
+                    {offer && (
                           <div className="text-[10px] text-muted line-through">
                             {money(originalTotal)}
                           </div>
@@ -655,7 +622,8 @@ export default function CartModal() {
                     <div className="flex h-8 items-center rounded-md border border-line">
                       <button
                         type="button"
-                        onClick={() => handleQuantity(key, Math.max(qty - 1, 1))}
+                        onClick={() => handleQuantity(key, qty - 1)}
+                        disabled={qty <= 1 || updatingQuantity || variant.stock === 0}
                         className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
                         aria-label="Decrease quantity"
                       >
@@ -669,6 +637,7 @@ export default function CartModal() {
                       <button
                         type="button"
                         onClick={() => handleQuantity(key, qty + 1)}
+                        disabled={!available || updatingQuantity || qty >= variant.stock}
                         className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
                         aria-label="Increase quantity"
                       >
@@ -844,7 +813,7 @@ export default function CartModal() {
         <button
           type="button"
           onClick={handlePay}
-          disabled={couponLoading || updatingQuantity}
+          disabled={couponLoading || updatingQuantity || lines.some((line) => !line.available)}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-mocha text-[11px] font-medium tracking-wide text-white transition hover:bg-[#59412e]"
         >
           PROCEED TO CHECKOUT

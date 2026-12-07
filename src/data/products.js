@@ -155,9 +155,21 @@ export const normalizeProduct = (item) => {
 
   const options = sizes.length ? sizes : shades.length ? shades : ["Default"];
 
-  // Base (selling) price. The offer discount is calculated from this,
-  // so do not use final_price / discount_price here (double discount).
   const price = toNumber(item.sellingPrice || item.discount_price || item.final_price || item.price);
+  const realVariants = item.sellableVariants || [];
+  const variants = realVariants.length ? realVariants.map((variant) => ({
+    id: variant.id,
+    label: variant.label,
+    color: variant.color,
+    price: variant.price == null ? price : toNumber(variant.price),
+    stock: Number(variant.stock) || 0,
+  })) : options.map((label, index) => ({
+    id: `${item._id || item.id}-${index}`,
+    label,
+    ...(shades.includes(label) && !sizes.length ? { color: item.shadeColor || "#A58B70" } : {}),
+    price,
+    stock: Number(item.quantity) || 0,
+  }));
 
   return {
     id: String(item._id || item.id),
@@ -183,7 +195,7 @@ export const normalizeProduct = (item) => {
     looks: item.looks || [],
     averageRating: Number(item.averageRating) || 0,
     reviewCount: Number(item.reviewCount) || 0,
-    price,
+    price: Math.min(...variants.map((variant) => variant.price)),
 
     // ---- Offer fields from GET /user/products ----
     offer: item.offer === "yes",
@@ -196,15 +208,7 @@ export const normalizeProduct = (item) => {
     minItems: Number(item.minItems) || 1,
     offerValidTo: item.offerValidTo || "",
 
-    variants: options.map((label, index) => ({
-      id: String(item._id || item.id) + "-" + index,
-      label,
-      ...(shades.includes(label)
-        ? { color: item.shadeColor || "#A58B70" }
-        : {}),
-      price,
-      stock: Number(item.quantity) || 0,
-    })),
+    variants,
   };
 };
 

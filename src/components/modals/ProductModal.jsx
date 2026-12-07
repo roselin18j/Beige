@@ -9,7 +9,7 @@ import { cartList, getProductPrice } from "../../redux/slices/commonSlice.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 import { commonApi } from "../../api/common.js";
 
-export default function ProductModal({ productId }) {
+export default function ProductModal({ productId, scanId }) {
   const {
     products,
     GetBagCount: onBagCountChange,
@@ -44,18 +44,19 @@ export default function ProductModal({ productId }) {
 
   useEffect(() => {
     if (product) {
-      setSelectedVariant(product.variants?.[0] || null);
+      setSelectedVariant(product.variants?.find((variant) => variant.stock > 0) || product.variants?.[0] || null);
       setQuantity(1);
       setPriceInfo(null);
     }
   }, [product, productId]);
 
-  // Price and offer from the server; refetch when the quantity changes
+  const variantId = selectedVariant?.id;
+
   useEffect(() => {
-    if (!productId) return undefined;
+    if (!productId || variantId === undefined) return undefined;
     let cancelled = false;
 
-    dispatch(getProductPrice({ productId, quantity }))
+    dispatch(getProductPrice({ productId: rawProductId, variantid: variantId, quantity }))
       .unwrap()
       .then((res) => {
         if (!cancelled) setPriceInfo(res?.data || null);
@@ -70,7 +71,7 @@ export default function ProductModal({ productId }) {
     return () => {
       cancelled = true;
     };
-  }, [dispatch, productId, quantity]);
+  }, [dispatch, productId, rawProductId, quantity, variantId]);
 
   useEffect(() => {
     const id = product?._id || product?.id;
@@ -104,7 +105,7 @@ export default function ProductModal({ productId }) {
   const serverPrice =
     priceInfo &&
       String(priceInfo.productId) === String(rawProductId) &&
-      Number(priceInfo.quantity) === quantity
+      priceInfo.variantId === selectedVariant.id && Number(priceInfo.quantity) === quantity
       ? priceInfo
       : null;
 
@@ -137,6 +138,7 @@ export default function ProductModal({ productId }) {
         userid: userData.id,
         productid: rawProductId,
         variantid: selectedVariant.id,
+        scanId,
         quantity,
         type: "post",
       };
@@ -221,7 +223,10 @@ export default function ProductModal({ productId }) {
                   <button
                     key={variant.id}
                     type="button"
-                    onClick={() => setSelectedVariant(variant)}
+                    onClick={() => {
+                      setSelectedVariant(variant);
+                      setQuantity(1);
+                    }}
                     className={`flex items-center gap-2 border px-4 py-2 text-xs transition ${selectedVariant.id === variant.id
                         ? "border-mocha bg-mocha text-white"
                         : "border-line text-ink hover:border-mocha"
@@ -309,7 +314,7 @@ export default function ProductModal({ productId }) {
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
-                  disabled={quantity >= selectedVariant.stock}
+                  disabled={quantity >= (serverPrice?.stock ?? selectedVariant.stock)}
                   aria-label="Increase quantity"
                 >
                   <Plus size={15} />
@@ -320,11 +325,11 @@ export default function ProductModal({ productId }) {
             <button
               type="button"
               onClick={handleAddToBag}
-              disabled={selectedVariant.stock === 0}
+              disabled={serverPrice ? !serverPrice.available : selectedVariant.stock === 0}
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-mocha px-6 py-4 text-sm font-medium text-white transition hover:bg-ink"
             >
               <ShoppingBag size={17} />
-              {selectedVariant.stock === 0 ? "Out of stock" : `Add ${quantity} to bag · ${money(lineTotal)}`}
+              {(serverPrice ? !serverPrice.available : selectedVariant.stock === 0) ? "Out of stock" : `Add ${quantity} to bag · ${money(lineTotal)}`}
             </button>
           </div>
         </div>

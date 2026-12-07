@@ -150,7 +150,7 @@ export default function VerifyOTP() {
     setResending(true);
 
     try {
-      const response = await dispatch(sendLoginOtp({ email })).unwrap();
+      const response = await dispatch(sendLoginOtp({ email, type })).unwrap();
       setOtp(["", "", "", "", "", ""]);
       setTimer(30);
       inputRefs.current[0]?.focus();

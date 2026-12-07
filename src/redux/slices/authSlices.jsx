@@ -80,8 +80,16 @@ export const resetPassword = createAsyncThunk(
 
 
 
+function readStoredUser() {
+    try {
+        return JSON.parse(localStorage.getItem("userData")) || null;
+    } catch {
+        return null;
+    }
+}
+
 const initialState = {
-    userData: JSON.parse(localStorage.getItem("userData")) || null,
+    userData: readStoredUser(),
     wallets: null,
     loading: false,
     isLogin: !!localStorage.getItem("token"),
@@ -94,6 +102,13 @@ const authSlice = createSlice({
     name: "auth",
     initialState,
     reducers: {
+        establishSession: (state, { payload }) => {
+            localStorage.setItem("token", payload.token);
+            localStorage.setItem("userData", JSON.stringify(payload.user));
+            state.userData = payload.user;
+            state.isLogin = true;
+            state.authChecked = true;
+        },
         updateAuthUser: (state, action) => {
             state.userData = { ...state.userData, ...action.payload };
             localStorage.setItem("userData", JSON.stringify(state.userData));
@@ -208,7 +223,7 @@ const authSlice = createSlice({
 });
 
 
-export const { resetAuth, updateAuthUser } = authSlice.actions;
+export const { establishSession, resetAuth, updateAuthUser } = authSlice.actions;
 export const selectAuthUser = (state) => state.auth.userData;
 export const selectIsLogin = (state) => state.auth.isLogin;
 export const selectAuthLoading = (state) => state.auth.loading;

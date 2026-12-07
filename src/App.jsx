@@ -13,6 +13,7 @@ import SkinTestModal from "./components/modals/SkinTestModal.jsx";
 import TryOnModal from "./components/modals/TryOnModal";
 import { useDispatch, useSelector } from "react-redux";
 import { AppProvider } from "./context/AppContext.jsx";
+import { aiAnalyze } from "./api/Aianalyze";
 import { UserAuthApi } from "./api/userAuth";
 import { useNavigate } from "react-router-dom";
 import { Wishlist, cartList } from "./redux/slices/commonSlice.jsx";
@@ -22,6 +23,8 @@ import {
   selectAuthUser,
   selectIsLogin,
 } from "./redux/slices/authSlices.jsx";
+
+const aiFields = { skinTest: "skinEnabled", tryOn: "lookEnabled" };
 
 export default function App() {
 
@@ -38,6 +41,34 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [modal, setModal] = useState(null);
+  const [aiAvailability, setAiAvailability] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let version = 0;
+    const refresh = async () => {
+      const request = ++version;
+      try {
+        const config = await aiAnalyze.config();
+        if (!active || request !== version) return;
+        setAiAvailability(config);
+        setModal((current) => {
+          const field = aiFields[current?.type];
+          return field && config[field] !== true ? null : current;
+        });
+      } catch {
+        if (active && request === version) setAiAvailability(null);
+      }
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
 
   const GetBagCount = async () => {
@@ -126,7 +157,9 @@ export default function App() {
     "wishlistModal",
   ];
 
-  const open = (type, productId) => {
+  const open = (type, productId, options = {}) => {
+    const field = aiFields[type];
+    if (field && aiAvailability?.[field] !== true) return;
     if (accountModalIds.includes(type)) {
       setModal({
         type: "account",
@@ -136,10 +169,7 @@ export default function App() {
       return;
     }
 
-    setModal({
-      type,
-      productId,
-    });
+    setModal({ type, productId, scanId: options.scanId });
   };
 
   const close = () => {
@@ -302,7 +332,7 @@ export default function App() {
     [products]
   );
 
-  const addSkinRecommendation = async (recommendation) => {
+  const addSkinRecommendation = async (recommendation, scanId) => {
     if (!isLogin || !userId) {
       toast.error("Sign in to add recommendations to your bag.");
       return false;
@@ -310,7 +340,7 @@ export default function App() {
     const productId = recommendation?._id;
     if (!productId) return false;
     try {
-      await dispatch(cartList({ productid: productId, quantity: 1, type: "post" })).unwrap();
+      await dispatch(cartList({ productid: productId, quantity: 1, type: "post", scanId })).unwrap();
       await GetBagCount();
       return true;
     } catch (error) {
@@ -322,7 +352,7 @@ export default function App() {
   const contextValue = {
     bagCount, wishlist, category, setCategory, search, setSearch,
     products, visibleProducts, categories, cart, user,
-    modal, open, close, addToCart, addDefaultVariant, addWishlistDefaultVariant,
+    modal, aiAvailability, open, close, addToCart, addDefaultVariant, addWishlistDefaultVariant,
     removeFromCart, updateCartQuantity, toggleWishlist, GetBagCount,
     onSkinRecommendation: addSkinRecommendation, handleLogout, handleUpdateProfile,
   };
@@ -345,7 +375,7 @@ export default function App() {
 
       case "product":
         return (
-          <ProductModal productId={modal.productId} />
+          <ProductModal productId={modal.productId} scanId={modal.scanId} />
         );
 
 

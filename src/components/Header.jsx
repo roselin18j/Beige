@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { UserRound, Heart, ShoppingBag, Menu, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { selectAuthUser, selectIsLogin } from "../redux/slices/authSlices.jsx";
-import { Wishlist } from "../redux/slices/commonSlice.jsx";
-import { useDispatch, useSelector } from "react-redux";
+import { selectIsLogin } from "../redux/slices/authSlices.jsx";
+import { useSelector } from "react-redux";
 import { useAppContext } from "../context/AppContext.jsx";
 
 const headerNav = {
@@ -30,36 +29,14 @@ function Logo({ className = "" }) {
 }
 
 export default function Header() {
-  const { bagCount, wishlist, open } = useAppContext();
+  const { bagCount, wishlist, open, aiAvailability } = useAppContext();
   const wishCount = wishlist.length;
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const closeMenu = () => setMenuOpen(false);
-  const dispatch = useDispatch();
-  const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
 
 
-  useEffect(() => {
-    GetWishList()
-  }, [])
-
-
-  const GetWishList = async () => {
-    try {
-      const payload = {
-        type: "get",
-        userId: userData.id,
-        email: userData?.email,
-      };
-
-      const res = await dispatch(Wishlist(payload)).unwrap();
-
-
-    } catch (error) {
-      console.log("error", error);
-    }
-  }
   const goToShop = () => {
     closeMenu();
     // wait for the drawer to start closing so the scroll feels smooth
@@ -183,22 +160,22 @@ export default function Header() {
       <div className="flex flex-wrap items-center justify-center gap-x-[30px] gap-y-2 border-b border-[#ded4c5] bg-[#f0e5d3] px-[5%] py-[13px] text-[13px] max-[991px]:gap-3 max-[500px]:gap-4">
         <span className="text-[#7d6d58] max-[500px]:hidden">Get to know your everyday care</span>
 
-        <button
+        {aiAvailability?.skinEnabled && <button
           type="button"
           onClick={() => open("skinTest")}
           className="text-sm font-medium text-ink underline underline-offset-[5px]"
         >
           Skin &amp; hair test
-        </button>
+        </button>}
 
-        <button
+        {aiAvailability?.lookEnabled && <button
           type="button"
           onClick={() => open("tryOn")}
           aria-label="Open AI Look Advisor"
           className="text-sm font-medium text-ink underline underline-offset-[5px]"
         >
           AI Look Advisor
-        </button>
+        </button>}
       </div>
 
       {/* =============================
@@ -264,21 +241,21 @@ export default function Header() {
                 Coupons, offers &amp; referrals
               </Link>
 
-              <button
+              {aiAvailability?.skinEnabled && <button
                 type="button"
                 onClick={() => openModal("skinTest")}
                 className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
               >
                 Skin &amp; hair test
-              </button>
+              </button>}
 
-              <button
+              {aiAvailability?.lookEnabled && <button
                 type="button"
                 onClick={() => openModal("tryOn")}
                 className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
               >
                 AI Look Advisor
-              </button>
+              </button>}
             </div>
           </nav>
 

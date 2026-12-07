@@ -1,3 +1,4 @@
+import GoogleSignIn from "../components/auth/GoogleSignIn";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -219,6 +220,8 @@ export default function Login() {
           {loading ? "Signing in..." : "Sign in"}
         </button>
       </form>
+
+      <div className="mt-4"><GoogleSignIn /></div>
 
       <p className="mt-8 text-center text-sm text-muted">
         New to Beige?{" "}
