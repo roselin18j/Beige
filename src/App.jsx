@@ -151,10 +151,25 @@ export default function App() {
   }, []);
 
 
+  // Links in emails (re-scan reminder, AI results ready) open a modal with ?open=skin-test.
+  // AI modals open only once availability has loaded.
+  const [linkedModal, setLinkedModal] = useState(() =>
+    ({ "skin-test": "skinTest", "try-on": "tryOn", "saved-assessments": "analyses" })[new URLSearchParams(window.location.search).get("open")] || null);
+  useEffect(() => {
+    if (!linkedModal || (["skinTest", "tryOn"].includes(linkedModal) && !aiAvailability)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("open");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    setLinkedModal(null);
+    open(linkedModal);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedModal, aiAvailability]);
+
   const accountModalIds = [
     "accountModal",
     "pastOrderModal",
     "wishlistModal",
+    "analyses",
   ];
 
   const open = (type, productId, options = {}) => {
