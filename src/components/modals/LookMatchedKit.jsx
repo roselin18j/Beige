@@ -45,6 +45,7 @@ export default function LookMatchedKit({ kit, recipeSlug, scanId, token, isLogin
         </li>
       ))}
     </ol>
+    {kit.safetyMessages?.map((text) => <p key={text} className="text-xs text-muted" role="status">{text}</p>)}
     <button type="button" className="border border-mocha px-3 py-2 text-sm disabled:opacity-50"
       disabled={!kit.kitAvailable || !token || busy} onClick={addKit}>
       {busy ? "Adding…" : kit.kitAvailable ? "Add matched kit to bag" : "Kit unavailable"}

@@ -290,6 +290,7 @@ export default function SkinTestModal() {
     ? availableProducts.filter(({ _id }) => routineProductIds.has(String(_id)))
     : availableProducts;
   const disclaimer = AnalysisResult?.disclaimer || "";
+  const safety = AnalysisResult?.safety || {};
   const skinTexts = aiAvailability?.skinTexts;
   const lowConfidence = Array.isArray(visibleConcerns) &&
     visibleConcerns.some((item) => typeof item?.confidence === "string" && item.confidence.toLowerCase() === "low");
@@ -445,6 +446,23 @@ export default function SkinTestModal() {
               </p>
             )}
 
+            {/* SAFETY RULE OUTPUT: dermatologist banner, warnings and why products were chosen */}
+            {(safety.dermBanner || safety.warnings?.length > 0 || safety.messages?.length > 0) && (
+              <div className="mt-4 space-y-2" role="status">
+                {safety.dermBanner && (
+                  <p className="border border-[#A58B70] bg-[#F0E6D6] p-3 text-sm text-[#3F352D]">
+                    {safety.referralText || skinTexts?.referral || "Consider talking with a dermatologist about this concern."}
+                  </p>
+                )}
+                {safety.warnings?.map((text) => (
+                  <p key={text} className="border-l-2 border-[#A58B70] pl-2 text-sm text-[#3F352D]">{text}</p>
+                ))}
+                {safety.messages?.map((text) => (
+                  <p key={text} className="text-xs text-[#806D5B]">{text}</p>
+                ))}
+              </div>
+            )}
+
             {/* VISIBLE CONCERNS */}
             {visibleConcerns.length > 0 && (
               <div className="mt-4">
@@ -592,6 +610,10 @@ export default function SkinTestModal() {
                     </p>
                   ))}
 
+                  {product.safetyNotes?.map((note) => (
+                    <p key={note} className="mt-1 text-xs font-medium text-[#3F352D]">{note}</p>
+                  ))}
+
                   {product.usage && (
                     <p className="mt-1 text-xs leading-5 text-[#806D5B]">
                       Usage: {product.usage}
@@ -601,8 +623,17 @@ export default function SkinTestModal() {
               );
             })}
 
-            {lowConfidence && skinTexts?.lowConfidence && (
-              <p className="mt-3 text-sm text-[#806D5B]">{skinTexts.lowConfidence}</p>
+            {lowConfidence && (AnalysisResult?.lowConfidenceText || skinTexts?.lowConfidence) && (
+              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult?.lowConfidenceText || skinTexts.lowConfidence}</p>
+            )}
+            {aiAvailability?.rescanDays && (
+              <p className="mt-3 text-sm text-[#806D5B]">
+                Re-scan in about {aiAvailability.rescanDays} days to track your progress
+                {savedScanId ? "; your result is saved to your account." : "."}
+              </p>
+            )}
+            {AnalysisResult?.noRecommendationsText && (
+              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult.noRecommendationsText}</p>
             )}
             {disclaimer && (
               <p className="mt-3 text-xs leading-5 text-[#806D5B]">
