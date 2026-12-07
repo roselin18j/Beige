@@ -173,6 +173,10 @@ export const normalizeProduct = (item) => {
 
   return {
     id: String(item._id || item.id),
+    slug: item.slug || "",
+    sku: item.sku || "",
+    metaTitle: item.metaTitle || "",
+    metaDescription: item.metaDescription || "",
     categoryId: item.categoryId,
     name: item.productname || item.name || "Unnamed product",
     category: item.subCategory || item.category || "Beauty",

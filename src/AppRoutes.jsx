@@ -18,7 +18,11 @@ export default function AppRoutes() {
       <Toaster position="top-right" richColors />
 
       <Routes>
-        <Route path="/" element={<App />} />
+        {/* One App instance for the home page and product pages, so it stays mounted between them. */}
+        <Route element={<App />}>
+          <Route path="/" element={null} />
+          <Route path="/products/:slug" element={null} />
+        </Route>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

@@ -15,7 +15,8 @@ import { useDispatch, useSelector } from "react-redux";
 import { AppProvider } from "./context/AppContext.jsx";
 import { aiAnalyze } from "./api/Aianalyze";
 import { UserAuthApi } from "./api/userAuth";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import ProductSeo from "./components/ProductSeo.jsx";
 import { Wishlist, cartList } from "./redux/slices/commonSlice.jsx";
 import {
   resetAuth,
@@ -30,6 +31,13 @@ export default function App() {
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
+  // /products/<slug or id> shows that product; the address follows the product view.
+  const productRef = (() => {
+    const match = location.pathname.match(/^\/products\/([^/]+)\/?$/);
+    if (!match) return null;
+    try { return decodeURIComponent(match[1]); } catch { return null; }
+  })();
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
@@ -172,9 +180,21 @@ export default function App() {
     "analyses",
   ];
 
+  const productUrl = (id) => {
+    const product = products.find((item) => String(item.id) === String(id));
+    return `/products/${encodeURIComponent(product?.slug || id)}`;
+  };
+
   const open = (type, productId, options = {}) => {
     const field = aiFields[type];
     if (field && aiAvailability?.[field] !== true) return;
+    if (type === "product") {
+      // Closing returns to the page the shopper was on before the first product they opened.
+      const returnTo = productRef ? location.state?.returnTo || "/" : location.pathname + location.search;
+      navigate(productUrl(productId), { state: { returnTo, scanId: options.scanId } });
+      return;
+    }
+    if (productRef) navigate("/", { replace: true });
     if (accountModalIds.includes(type)) {
       setModal({
         type: "account",
@@ -188,8 +208,29 @@ export default function App() {
   };
 
   const close = () => {
+    if (productRef) {
+      // Back to where the shopper came from, or to the home page for a shared link.
+      navigate(location.state?.returnTo || "/", { replace: true });
+    }
     setModal(null);
   };
+
+  // Opens (or closes) the product view when the address changes, including browser back/forward.
+  useEffect(() => {
+    if (!productRef) {
+      setModal((current) => (current?.type === "product" ? null : current));
+      return;
+    }
+    if (!products.length) return;
+    const product = products.find((item) => item.slug === productRef) || products.find((item) => String(item.id) === productRef);
+    if (!product) {
+      toast.error("This product is not available.");
+      navigate("/", { replace: true });
+      return;
+    }
+    setModal({ type: "product", productId: product.id, scanId: location.state?.scanId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productRef, products]);
 
 
   const addToCart = (productId, variantId, quantity = 1) => {
@@ -390,7 +431,10 @@ export default function App() {
 
       case "product":
         return (
-          <ProductModal productId={modal.productId} scanId={modal.scanId} />
+          <>
+            <ProductSeo product={products.find((item) => String(item.id) === String(modal.productId))} />
+            <ProductModal productId={modal.productId} scanId={modal.scanId} />
+          </>
         );
 
 
