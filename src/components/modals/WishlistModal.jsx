@@ -1,3 +1,4 @@
+import { commonApi } from "../../api/common";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -142,6 +143,8 @@ export default function WishlistModal({
   const [deliveryError, setDeliveryError] = useState("");
 
   const [selectedOrderId, setSelectedOrderId] = useState("");
+  const [confirmCancelId, setConfirmCancelId] = useState("");
+  const [cancellingId, setCancellingId] = useState("");
 
 
 
@@ -245,6 +248,23 @@ export default function WishlistModal({
   }, [userId, isLogin, dispatch]);
 
 
+
+  // Customers may cancel before the order is packed; the server re-checks this and the store policy.
+  const canCancel = (order) => ["PENDING", "CONFIRMED", "PROCESSING"].includes(order.orderStatus);
+
+  const handleCancel = async (order) => {
+    setCancellingId(order._id);
+    try {
+      const result = await commonApi.cancelOrder(order._id);
+      toast.success(result?.message || "Your order is cancelled.");
+      setConfirmCancelId("");
+      PastOrders();
+    } catch (error) {
+      toast.error(error?.message || "Unable to cancel the order.");
+    } finally {
+      setCancellingId("");
+    }
+  };
 
   const handleViewDetails = async (orderId) => {
     try {
@@ -1017,6 +1037,22 @@ export default function WishlistModal({
                           View details
                         </button>
 
+
+                        {canCancel(order) && (confirmCancelId === order._id ? (
+                          <span className="flex items-center gap-2 text-xs text-[#72543D]">
+                            Cancel this order?
+                            <button type="button" disabled={cancellingId === order._id} onClick={() => handleCancel(order)}
+                              className="border border-[#A65D45] bg-[#A65D45] px-3 py-1.5 text-white disabled:opacity-60">
+                              {cancellingId === order._id ? "Cancelling…" : "Yes, cancel"}
+                            </button>
+                            <button type="button" onClick={() => setConfirmCancelId("")} className="underline">Keep order</button>
+                          </span>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmCancelId(order._id)}
+                            className="border border-[#A65D45] px-3 py-1.5 text-xs text-[#A65D45] transition hover:bg-[#A65D45] hover:text-white">
+                            Cancel order
+                          </button>
+                        ))}
 
                         {/* RETURN BUTTON */}
 

@@ -72,6 +72,9 @@ export const commonApi = {
   },
 
 
+  cancelOrder: (id, reason) => ApiRequest.post(
+    `${env.api_base_url}${env.user_end_point}/api/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }),
+
   pastOrders: async (payload) => {
     return ApiRequest.post(
       `${env.api_base_url}${env.user_end_point}/past-orders`,
