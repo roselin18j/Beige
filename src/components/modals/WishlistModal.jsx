@@ -69,7 +69,12 @@ const initialReturnForm = {
   quantity: 1,
   reason: "",
   description: "",
+  unopened: false,
+  photos: [],
 };
+
+// Returns for these reasons need no "unopened" confirmation (matches the server).
+const FAULT_REASONS = ["DAMAGED_PRODUCT", "WRONG_PRODUCT", "DEFECTIVE_PRODUCT", "QUALITY_ISSUE", "MISSING_ITEMS"];
 
 
 const formatDate = (date) => {
@@ -432,6 +437,8 @@ export default function WishlistModal({
       ],
       reason: returnForm.reason,
       description: returnForm.description.trim(),
+      unopened: returnForm.unopened,
+      photos: returnForm.photos,
     };
 
 
@@ -440,6 +447,7 @@ export default function WishlistModal({
       setReturnLoading(true);
       const token = localStorage.getItem("token");
       const response = await dispatch(returnOrder(payload)).unwrap();
+      toast.success(response?.message || "Return request submitted.");
 
       setShowReturnModal(false);
       setSelectedReturnOrder(null);
@@ -1715,6 +1723,29 @@ export default function WishlistModal({
                   {returnForm.description.length}/1000
                 </p>
 
+              </div>
+
+              {returnForm.reason && !FAULT_REASONS.includes(returnForm.reason) && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={returnForm.unopened}
+                    onChange={(e) => setReturnForm((prev) => ({ ...prev, unopened: e.target.checked }))} />
+                  <span>The product is unopened and its seal is intact. Opened products can be returned only if they are damaged, defective or wrong.</span>
+                </label>
+              )}
+
+              <div>
+                <label htmlFor="return-photos" className="mb-2 block text-sm font-medium">
+                  Photos (optional, up to 3)
+                </label>
+                <input id="return-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple
+                  onChange={(e) => {
+                    const files = [...(e.target.files || [])];
+                    if (files.length > 3) toast.error("Attach up to 3 photos.");
+                    if (files.some(({ size }) => size > 8 * 1024 * 1024)) toast.error("Each photo must be 8 MB or smaller.");
+                    setReturnForm((prev) => ({ ...prev, photos: files.slice(0, 3).filter(({ size }) => size <= 8 * 1024 * 1024) }));
+                  }}
+                  className="block w-full text-sm" />
+                <p className="mt-1 text-xs text-[#9A8775]">Photos of damage or the wrong item help us approve your return faster.</p>
               </div>
 
 

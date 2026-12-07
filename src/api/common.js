@@ -138,11 +138,14 @@ export const commonApi = {
   },
 
 
-  returnOrder :  async (payload) => {
-    return ApiRequest.post(
-      `${env.api_base_url}${env.user_end_point}/return-Orders`,
-      payload
-    );
+  // With photos the request is multipart: a "data" JSON field plus up to 3 "photos".
+  returnOrder :  async ({ photos = [], ...payload }) => {
+    const url = `${env.api_base_url}${env.user_end_point}/return-Orders`;
+    if (!photos.length) return ApiRequest.post(url, payload);
+    const form = new FormData();
+    form.append("data", JSON.stringify(payload));
+    photos.forEach((photo) => form.append("photos", photo));
+    return ApiRequest.postFormData(url, form);
   },
 
   getProductPrice:  async (payload) => {
