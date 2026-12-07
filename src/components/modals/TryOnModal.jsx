@@ -84,6 +84,9 @@ export default function TryOnModal({
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
 
+  // LOG-20: count each step reached, for the drop-off report.
+  useEffect(() => { aiAnalyze.event("look", "started"); }, []);
+
   useEffect(() => {
     let active = true;
     aiAnalyze.shades().then(({ shades }) => {
@@ -259,12 +262,14 @@ export default function TryOnModal({
       try {
         const quality = frame && tools.checkCapture(frame, detector, defaultSkinCapture, "front");
         if (!quality?.accepted) {
+          aiAnalyze.event("look", "retakes");
           toast.error(quality?.message || "Unable to check your photo.");
           return;
         }
         setCaptureQuality(quality.score);
       } finally { detector.close(); }
       closeCamera();
+      aiAnalyze.event("look", "capture");
       setStep(2);
     } catch {
       toast.error("Unable to check capture quality. Try a supported photo in even light.");
@@ -327,6 +332,7 @@ export default function TryOnModal({
         }
       }
 
+      aiAnalyze.event("look", "questions");
       const payload = await dispatch(
         makeupBaseAnalyze(formData)
       ).unwrap();
@@ -339,6 +345,7 @@ export default function TryOnModal({
         );
       }
 
+      aiAnalyze.event("look", "results");
       if (payload.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
       setResult({
         ...payload.data,
@@ -440,7 +447,7 @@ export default function TryOnModal({
               Try live shades
             </button>
           </div>
-          <FaceCaptureConsent onAgree={() => setPhotoConsent(true)} />
+          <FaceCaptureConsent onAgree={() => { aiAnalyze.event("look", "consent"); setPhotoConsent(true); }} />
         </div>
       )}
       {!livePreview && step === 1 && photoConsent && (

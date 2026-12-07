@@ -129,8 +129,12 @@ export default function SkinTestModal() {
 
 
 
+  // LOG-20: count each step reached, for the drop-off report.
+  useEffect(() => { aiAnalyze.event("skin", "started"); }, []);
+
   function showResult(result) {
     if (!result?.success || !result?.data) throw new Error(result?.message || "Skin analysis failed.");
+    aiAnalyze.event("skin", "results");
     setAnalysisResult(result.data);
     setRoutineKey("");
     setAddedProducts([]);
@@ -152,6 +156,7 @@ export default function SkinTestModal() {
         return;
       }
 
+      aiAnalyze.event("skin", "questions");
       setStep(2);
       return;
     }
@@ -224,6 +229,7 @@ export default function SkinTestModal() {
         formData.append("questionRevision", String(bank.revision));
       }
 
+      aiAnalyze.event("skin", "capture");
       const result = await dispatch(skinAnalyze(formData)).unwrap();
       if (result?.success && result.followUp) {
         setCaptures({});
@@ -762,7 +768,7 @@ export default function SkinTestModal() {
                 setAnswer={(key, value) => setFollowUpAnswers((previous) => ({ ...previous, [key]: value }))} />
             </>}
 
-            {step === 3 && !consent && <FaceCaptureConsent additionalText={skinTexts?.consent} onAgree={() => setConsent(true)} />}
+            {step === 3 && !consent && <FaceCaptureConsent additionalText={skinTexts?.consent} onAgree={() => { aiAnalyze.event("skin", "consent"); setConsent(true); }} />}
 
             {step === 3 && consent && (
               <>

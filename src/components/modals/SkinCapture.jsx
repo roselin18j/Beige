@@ -1,3 +1,4 @@
+import { aiAnalyze } from "../../api/Aianalyze";
 import { useEffect, useRef, useState } from "react";
 import { isVideoFile, validateMediaFile } from "../../utils/mediaUpload";
 
@@ -121,6 +122,7 @@ export default function SkinCapture({ settings, captures, onChange }) {
 
   function rejectCapture(reason) {
     setRetakes((value) => value + 1);
+    aiAnalyze.event("skin", "retakes");
     setMessage(reason);
   }
 
