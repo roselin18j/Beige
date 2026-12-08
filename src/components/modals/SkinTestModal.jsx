@@ -1,6 +1,6 @@
 import SkinZoneFindings from "./SkinZoneFindings";
 import ScanSaveConsent from "./ScanSaveConsent";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 // import { api_base_url } from "../../utils/env"
 import { env } from "../../utils/env";
 import {

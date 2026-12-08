@@ -1,6 +1,5 @@
 
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { Toaster } from "sonner";
 
 import App from "./App.jsx";
 import Login from "./pages/Login.jsx";
@@ -15,8 +14,6 @@ import CmsBlogsPage from "./pages/CmsBlogsPage.jsx";
 export default function AppRoutes() {
   return (
     <BrowserRouter>
-      <Toaster position="top-right" richColors />
-
       <Routes>
         {/* One App instance for the home page and product pages, so it stays mounted between them. */}
         <Route element={<App />}>
