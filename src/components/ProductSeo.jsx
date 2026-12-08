@@ -32,6 +32,11 @@ export default function ProductSeo({ product }) {
     const inStock = (product.variants || []).some(({ stock }) => stock > 0);
     const prices = (product.variants || []).map(({ price }) => Number(price)).filter(Number.isFinite);
 
+    document.head.querySelectorAll("[data-beige-product-head]").forEach((element) => element.remove());
+    const defaults = document.head.querySelector("meta[data-beige-default-title]");
+    if (defaults && !document.head.querySelector("title")) document.title = defaults.content;
+    const defaultDescription = document.head.querySelector("meta[data-beige-default]");
+    if (defaultDescription) defaultDescription.name = "description";
     const changes = [];
     const previousTitle = document.title;
     document.title = title;

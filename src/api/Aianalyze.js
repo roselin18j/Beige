@@ -7,8 +7,16 @@ const historyUrl = `${env.api_base_url}${env.user_end_point}/api/ai/analyses`;
 
 export const aiAnalyze = {
   config: (module = "skin") => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/v1/ai/config`, { module }),
+  subscribeAvailability: (onMessage) => {
+    if (typeof EventSource === "undefined") return () => {};
+    const stream = new EventSource(`${env.api_base_url}${env.user_end_point}/api/v1/ai/availability`);
+    stream.onmessage = ({ data }) => {
+      try { onMessage(JSON.parse(data)); } catch { /* Polling refreshes configuration. */ }
+    };
+    return () => stream.close();
+  },
   recipes: () => ApiRequest.get(recipeUrl),
-  addKit: (slug, scanId, ownedRoles, matchToken) => ApiRequest.post(`${recipeUrl}/${encodeURIComponent(slug)}/kit`, { scanId, ownedRoles, matchToken }),
+  addKit: (slug, scanId, ownedRoles, matchToken, productId) => ApiRequest.post(`${recipeUrl}/${encodeURIComponent(slug)}/kit`, { scanId, ownedRoles, matchToken, productId }),
   shades: () => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/ai/shades`),
   feedback: (id, feedback) => ApiRequest.post(`${historyUrl}/${encodeURIComponent(id)}/feedback`, feedback),
   history: () => ApiRequest.get(historyUrl),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GripHorizontal,
   Minus,
@@ -61,7 +61,13 @@ export default function CartModal() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [updatingQuantity, setUpdatingQuantity] = useState(false);
-  const [shippingRate, setShippingRate] = useState(null);
+  const [shippingSettings, setShippingSettings] = useState(null);
+  const [enteredPincode, setEnteredPincode] = useState("");
+  const [creditPaise, setCreditPaise] = useState(0);
+  const [useStoreCredit, setUseStoreCredit] = useState(false);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const checkoutInProgress = useRef(false);
+  const creditCheckoutId = useRef(null);
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
@@ -168,7 +174,7 @@ export default function CartModal() {
       if (savedCode) {
         setCouponCode(savedCode);
         try {
-          const quote = await commonApi.applyCoupon({ code: savedCode });
+          const quote = await commonApi.applyCoupon({ code: savedCode, pincode: completePincode });
           setAppliedCoupon(quote?.data || null);
         } catch (couponError) {
           setAppliedCoupon(null);
@@ -206,7 +212,7 @@ export default function CartModal() {
     }
     setCouponLoading(true);
     try {
-      const response = await commonApi.applyCoupon({ code });
+      const response = await commonApi.applyCoupon({ code, pincode: completePincode });
       setAppliedCoupon(response?.data || null);
       setCouponCode(response?.data?.coupon?.code || code);
       toast.success(response?.message || "Coupon applied");
@@ -217,13 +223,6 @@ export default function CartModal() {
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    commonApi.checkoutSettings().then(({ Shipping }) => {
-      if (active) setShippingRate(Number(Shipping) || 0);
-    }).catch(() => { /* Shipping will be calculated by checkout if settings are unavailable. */ });
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     if (isLogin && userData?.id) {
@@ -283,6 +282,9 @@ export default function CartModal() {
   /* ------------------------------------------------------------------
      Delivery address (from userData; form values override if typed)
   ------------------------------------------------------------------ */
+  const savedAddress = addr.address || userData?.default_address || userData?.address || userData?.other_address?.[0]?.address || "";
+  const pincode = enteredPincode || String(savedAddress).match(/\b[1-9]\d{5}\b/g)?.at(-1) || "";
+  const completePincode = /^[1-9]\d{5}$/.test(pincode) ? pincode : "";
   const getDeliveryAddress = () => ({
     name: (
       addr.name ||
@@ -292,21 +294,35 @@ export default function CartModal() {
     ).trim(),
     mobile: (addr.mobile || userData?.mobile || "").trim(),
     email: userData?.email || "",
-    address: (
-      addr.address ||
-      userData?.default_address ||
-      userData?.address ||
-      userData?.other_address?.[0]?.address ||
-      ""
-    ).trim(),
+    address: String(savedAddress).trim(),
+    pincode: completePincode,
   });
+
+  useEffect(() => {
+    let active = true;
+    commonApi.checkoutSettings(completePincode).then((options) => {
+      if (active) setShippingSettings({ ...options, pincode: completePincode });
+    }).catch(() => { if (active) setShippingSettings(null); });
+    return () => { active = false; };
+  }, [completePincode]);
 
   /* ------------------------------------------------------------------
      Payment
   ------------------------------------------------------------------ */
+  useEffect(() => {
+    if (!isLogin) return undefined;
+    let active = true;
+    commonApi.storeCredit().then(({ balancePaise }) => {
+      if (active) setCreditPaise(balancePaise || 0);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [isLogin]);
+
   const handlePay = async () => {
+    if (updatingQuantity || checkoutInProgress.current) return;
+    checkoutInProgress.current = true;
+    setPlacingOrder(true);
     try {
-      if (updatingQuantity) return;
       if (!isLogin || !userData?.id) {
         toast.error("Please login first");
         navigate("/login");
@@ -329,16 +345,21 @@ export default function CartModal() {
       if (
         !deliveryAddress.name ||
         !deliveryAddress.mobile ||
-        !deliveryAddress.address
+        !deliveryAddress.address ||
+        (shippingSettings?.requiresPincode && !deliveryAddress.pincode)
       ) {
         setNeedAddress(true);
         toast.error("Please enter your delivery details to continue");
         return;
       }
 
-      const isLoaded = await loadRazorpay();
+      if (shippingSettings?.pincode === completePincode && shippingSettings?.serviceable === false) {
+        setNeedAddress(true);
+        toast.error("Delivery is unavailable for this pincode.");
+        return;
+      }
 
-      if (!isLoaded || !window.Razorpay) {
+      if (!useStoreCredit && (!await loadRazorpay() || !window.Razorpay)) {
         toast.error("Unable to load Razorpay checkout");
         return;
       }
@@ -350,9 +371,20 @@ export default function CartModal() {
         return;
       }
 
-      const orderResponse = await dispatch(
-        createOrder({ deliveryAddress })
-      ).unwrap();
+      if (useStoreCredit) creditCheckoutId.current ||= window.crypto.randomUUID();
+      const orderResponse = await dispatch(createOrder({
+        deliveryAddress,
+        ...(useStoreCredit ? { paymentMethod: "STORE_CREDIT", checkoutId: creditCheckoutId.current } : {}),
+      })).unwrap();
+
+      if (orderResponse?.success && orderResponse.data?.paidWithStoreCredit) {
+        creditCheckoutId.current = null;
+        toast.success(orderResponse.message || "Order paid with store credit.");
+        await GetCart();
+        onBagCountChange?.();
+        onClose?.();
+        return;
+      }
 
       const rpOrder = orderResponse?.data?.razorpayOrderId
         ? orderResponse.data
@@ -427,6 +459,9 @@ export default function CartModal() {
     } catch (error) {
       console.log("Payment Error:", error);
       toast.error(error?.message || "Unable to process payment");
+    } finally {
+      checkoutInProgress.current = false;
+      setPlacingOrder(false);
     }
   };
 
@@ -490,10 +525,13 @@ export default function CartModal() {
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
-  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - subtotal, 0);
-  const progress = Math.min((subtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
-  const shipping = appliedCoupon?.effectiveShippingCharge ?? (remaining > 0 ? shippingRate : 0);
-  const displayedTotal = appliedCoupon?.totalAmount ?? roundMoney(subtotal + (shipping ?? 0));
+  const freeShippingThreshold = shippingSettings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
+  const remaining = Math.max(freeShippingThreshold - subtotal, 0);
+  const progress = freeShippingThreshold ? Math.min((subtotal / freeShippingThreshold) * 100, 100) : 100;
+  const freeShippingCoupon = appliedCoupon?.coupon?.type === "FREE_SHIPPING";
+  const shipping = freeShippingCoupon || remaining === 0 ? 0 : shippingSettings?.Shipping ?? null;
+  const displayedTotal = roundMoney(Math.max(0, subtotal + (shipping ?? 0) -
+    (freeShippingCoupon ? 0 : appliedCoupon?.discountAmount || 0)));
 
   const inputCls =
     "w-full rounded-md border border-line px-3 py-2 text-[12px] outline-none focus:border-mocha";
@@ -764,7 +802,7 @@ export default function CartModal() {
           <div className="flex items-center justify-between text-muted">
             <span>Shipping</span>
             <span>
-              {shipping === null ? "Calculated at checkout" : shipping > 0 ? money(shipping) : "Free"}
+              {shippingSettings?.serviceable === false ? "Pincode unavailable" : shipping === null ? "Calculated at checkout" : shipping > 0 ? money(shipping) : "Free"}
             </span>
           </div>
 
@@ -784,7 +822,7 @@ export default function CartModal() {
           </div>
         </div>
 
-        {needAddress && (
+        {(needAddress || shippingSettings?.serviceable === false) && (
           <div className="mt-4 space-y-2">
             <input
               type="text"
@@ -807,16 +845,29 @@ export default function CartModal() {
               onChange={(e) => setAddr({ ...addr, address: e.target.value })}
               className={inputCls}
             />
+            <label className="block text-sm">Delivery pincode
+              <input type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6}
+                value={pincode} onChange={(event) => setEnteredPincode(event.target.value.replace(/\D/g, ""))}
+                className={inputCls} />
+            </label>
           </div>
         )}
 
+        {isLogin && creditPaise > 0 && <div className="mt-4 text-sm">
+          <p>Store credit balance {money(creditPaise / 100)}</p>
+          <label className="mt-1 flex items-center gap-2">
+            <input type="checkbox" checked={useStoreCredit} disabled={placingOrder}
+              onChange={(event) => setUseStoreCredit(event.target.checked)} />
+            Pay the full total with store credit
+          </label>
+        </div>}
         <button
           type="button"
           onClick={handlePay}
-          disabled={couponLoading || updatingQuantity || lines.some((line) => !line.available)}
+          disabled={placingOrder || couponLoading || updatingQuantity || lines.some((line) => !line.available)}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-mocha text-[11px] font-medium tracking-wide text-white transition hover:bg-[#59412e]"
         >
-          PROCEED TO CHECKOUT
+          {placingOrder ? "PLACING ORDER…" : useStoreCredit ? "PAY WITH STORE CREDIT" : "PROCEED TO CHECKOUT"}
           <ArrowRight size={14} />
         </button>
 

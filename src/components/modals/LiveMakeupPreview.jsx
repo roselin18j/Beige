@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
-export default function LiveMakeupPreview({ lips, foundations, onBack }) {
+export default function LiveMakeupPreview({ lips, foundations, initialLip, initialFoundation, onBack }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const colors = useRef({});
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("Loading face tracking…");
-  const [lip, setLip] = useState(lips[1]?.id || "none");
-  const [foundation, setFoundation] = useState("none");
+  const [lip, setLip] = useState(initialLip || lips[1]?.id || "none");
+  const [foundation, setFoundation] = useState(initialFoundation || "none");
   colors.current = {
     lip: lips.find((shade) => shade.id === lip)?.color,
     foundation: foundations.find((shade) => shade.id === foundation)?.color,

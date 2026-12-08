@@ -70,9 +70,19 @@ export default function App() {
     };
     refresh();
     const interval = window.setInterval(refresh, 30000);
+    const unsubscribe = aiAnalyze.subscribeAvailability((status) => {
+      if (!active || typeof status?.skinEnabled !== "boolean" || typeof status?.lookEnabled !== "boolean") return;
+      setAiAvailability((current) => current ? { ...current, ...status } : current);
+      setModal((current) => {
+        const field = aiFields[current?.type];
+        return field && !status[field] ? null : current;
+      });
+      void refresh();
+    });
     window.addEventListener("focus", refresh);
     return () => {
       active = false;
+      unsubscribe();
       window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };

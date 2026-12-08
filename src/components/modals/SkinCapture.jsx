@@ -126,8 +126,8 @@ export default function SkinCapture({ settings, captures, onChange }) {
     setMessage(reason);
   }
 
-  function accept(files, score, source) {
-    onChange({ ...captures, [angle]: { files, score, source } });
+  function accept(files, score, source, colour) {
+    onChange({ ...captures, [angle]: { files, score, source, colour } });
     setMessage("");
     stopCamera();
   }
@@ -144,12 +144,16 @@ export default function SkinCapture({ settings, captures, onChange }) {
         if (!mounted.current || !video.current) return;
         const frame = tools.snapshot(video.current);
         if (!frame) throw new Error("The camera is not ready.");
-        const checked = tools.checkCapture(frame, tools.instance, settings, angle);
+        const checked = tools.checkCapture(frame, tools.instance, settings, angle, true);
         if (!checked.accepted) { rejectCapture(checked.message); return; }
-        samples.push({ file: await encode(frame), score: checked.score });
+        samples.push({ file: await encode(frame), score: checked.score, colour: checked.colour });
       }
+      const colours = samples.map(({ colour }) => colour).filter(Boolean);
+      const average = colours.length >= Math.ceil(samples.length / 2)
+        ? [0, 1, 2].map((channel) => Math.round(colours.reduce((sum, rgb) => sum + rgb[channel], 0) / colours.length))
+        : null;
       if (mounted.current) accept(samples.map(({ file }) => file),
-        samples.reduce((sum, { score }) => sum + score, 0) / samples.length, "camera");
+        samples.reduce((sum, { score }) => sum + score, 0) / samples.length, "camera", average);
     } catch (error) {
       if (mounted.current) rejectCapture(error.message || "Unable to capture the photo.");
     } finally { if (mounted.current) setBusy(false); }
@@ -170,9 +174,9 @@ export default function SkinCapture({ settings, captures, onChange }) {
       const tools = await detectorTools();
       const frame = await getUploadFrame(file, tools.snapshot);
       if (!mounted.current) return;
-      const checked = frame && tools.checkCapture(frame, tools.instance, settings, angle);
+      const checked = frame && tools.checkCapture(frame, tools.instance, settings, angle, true);
       if (!checked?.accepted) { rejectCapture(checked?.message || "Unable to check this photo."); return; }
-      accept([file], checked.score, "upload");
+      accept([file], checked.score, "upload", checked.colour);
     } catch {
       if (mounted.current) rejectCapture("Unable to check this file. Try a supported photo or use the camera.");
     } finally { if (mounted.current) setBusy(false); }

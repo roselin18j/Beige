@@ -1,3 +1,4 @@
+import ScanSaveConsent from "./ScanSaveConsent";
 import LiveMakeupPreview from "./LiveMakeupPreview";
 import { defaultSkinCapture, getUploadFrame } from "./SkinCapture";
 import LookMatchedKit from "./LookMatchedKit";
@@ -45,7 +46,7 @@ export default function TryOnModal({
   const cameraRequest = useRef(0);
   const imageRef = useRef(null);
 
-  const [livePreview, setLivePreview] = useState(false);
+  const [livePreview, setLivePreview] = useState("");
   const [step, setStep] = useState(1); // 1 = photo, 2 = makeup shades
   const [file, setFile] = useState(null);
   const [image, setImage] = useState(null);
@@ -54,6 +55,7 @@ export default function TryOnModal({
 
   const [photoConsent, setPhotoConsent] = useState(false);
   const [saveResult, setSaveResult] = useState(false);
+  const [savePhoto, setSavePhoto] = useState(false);
   const isLogin = useSelector(selectIsLogin);
 
   const [lip, setLip] = useState("none");
@@ -63,10 +65,12 @@ export default function TryOnModal({
   const [lookCategories, setLookCategories] = useState([]);
   const [look, setLook] = useState("category:everyday");
   const [bank, setBank] = useState(null);
+  const [photoRetentionDays, setPhotoRetentionDays] = useState(null);
   const [referenceSettings, setReferenceSettings] = useState(null);
   const [referenceFile, setReferenceFile] = useState(null);
   const [referenceError, setReferenceError] = useState("");
   const [captureQuality, setCaptureQuality] = useState(null);
+  const [cheekColour, setCheekColour] = useState(null);
   const [checkingCapture, setCheckingCapture] = useState(false);
   const [referenceSwatches, setReferenceSwatches] = useState([]);
   const [monk, setMonk] = useState("");
@@ -98,6 +102,7 @@ export default function TryOnModal({
       aiAnalyze.config("look").then((answer) => {
         if (active && request === revision) {
           setBank(answer.questionnaire || null);
+          setPhotoRetentionDays(answer.photoRetentionDays);
           setReferenceSettings(answer.reference || null);
           if (!answer.reference?.enabled) setReferenceFile(null);
           setReferenceSwatches(Array.isArray(answer.referenceSwatches) ? answer.referenceSwatches : []);
@@ -132,6 +137,19 @@ export default function TryOnModal({
   };
   const lips = optionsFor("lipstick", lipColours);
   const foundations = optionsFor("foundation", foundationShades);
+  const matchedOptions = (role) => [
+    { id: "none", name: role === "foundation" ? "No foundation" : "No lipstick" },
+    ...new Map((result?.matchedKit?.steps || []).filter((step) => step.role === role)
+      .flatMap(({ chosen, shades }) => [chosen, ...(shades || [])])
+      .filter((shade) => /^#[0-9a-f]{6}$/i.test(shade?.hex || ""))
+      .map((shade) => {
+        const id = shade.variantId || shade.id;
+        return [id, { id, color: shade.hex, name: shade.productName + " · " + shade.label }];
+      })).values(),
+  ];
+  const matchedLips = matchedOptions("lipstick");
+  const matchedFoundations = matchedOptions("foundation");
+  const hasMatchedPreview = matchedLips.length > 1 || matchedFoundations.length > 1;
   const lipChoice = lips.find(({ id }) => id === lip) || lips[0];
   const foundationChoice = foundations.find(({ id }) => id === foundation) || foundations[0];
 
@@ -148,6 +166,7 @@ export default function TryOnModal({
   // ---------- image helpers ----------
   const setPhoto = (blob) => {
     setCaptureQuality(null);
+    setCheekColour(null);
     if (imageRef.current) URL.revokeObjectURL(imageRef.current);
     setFile(blob);
     setImage(URL.createObjectURL(blob));
@@ -260,13 +279,14 @@ export default function TryOnModal({
       const frame = await getUploadFrame(file, tools.snapshot);
       const detector = await tools.createCaptureDetector();
       try {
-        const quality = frame && tools.checkCapture(frame, detector, defaultSkinCapture, "front");
+        const quality = frame && tools.checkCapture(frame, detector, defaultSkinCapture, "front", true);
         if (!quality?.accepted) {
           aiAnalyze.event("look", "retakes");
           toast.error(quality?.message || "Unable to check your photo.");
           return;
         }
         setCaptureQuality(quality.score);
+        setCheekColour(quality.colour);
       } finally { detector.close(); }
       closeCamera();
       aiAnalyze.event("look", "capture");
@@ -310,12 +330,14 @@ export default function TryOnModal({
 
       formData.append("image", file);
       if (captureQuality !== null) formData.append("captureQuality", String(captureQuality));
+      if (cheekColour) formData.append("cheekColour", cheekColour.join(","));
       if (referenceSettings?.enabled && referenceFile) {
         formData.append("reference", referenceFile);
         formData.append("referenceConsent", "true");
       }
       formData.append("consent", "true");
       formData.append("saveResult", String(isLogin && saveResult));
+      formData.append("savePhoto", String(Boolean(isLogin && saveResult && savePhoto && photoRetentionDays)));
       formData.append("lipColor", lipChoice.name);
       formData.append("foundationShade", foundationChoice.name);
       formData.append("look", selectedRecipe?.name || selectedCategory?.name || "Everyday");
@@ -386,7 +408,7 @@ export default function TryOnModal({
     image &&
     photoConsent &&
     !loading &&
-    (lipChoice.id !== "none" || foundationChoice.id !== "none" || (selectedRecipe && hasReference && bank))
+    (lipChoice.id !== "none" || foundationChoice.id !== "none" || (selectedRecipe && bank))
   );
 
   // ---------- small UI pieces ----------
@@ -438,12 +460,16 @@ export default function TryOnModal({
         </button>
       </div>
 
-      {livePreview && <LiveMakeupPreview lips={lips} foundations={foundations} onBack={() => setLivePreview(false)} />}
+      {livePreview && <LiveMakeupPreview
+        lips={livePreview === "matched" ? matchedLips : lips}
+        foundations={livePreview === "matched" ? matchedFoundations : foundations}
+        initialFoundation={livePreview === "matched" ? matchedFoundations[1]?.id : undefined}
+        onBack={() => setLivePreview("")} />}
       {!livePreview && step === 1 && !photoConsent && (
         <div className="min-h-0 overflow-y-auto">
           <LookRecipes recipes={recipes} categories={lookCategories} isLogin={isLogin} onAdded={GetBagCount} />
           <div className="px-5 pt-3 sm:px-7">
-            <button type="button" onClick={() => setLivePreview(true)} className="border border-mocha px-4 py-2 text-sm">
+            <button type="button" onClick={() => setLivePreview("palette")} className="border border-mocha px-4 py-2 text-sm">
               Try live shades
             </button>
           </div>
@@ -609,7 +635,7 @@ export default function TryOnModal({
       {/* =============================
           STEP 2 - MAKEUP SHADES
       ============================= */}
-      {step === 2 && (
+      {!livePreview && step === 2 && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-5 text-sm text-muted">
             Choose a lip colour, a foundation shade, or both. Screen colours are approximate.
@@ -1165,17 +1191,15 @@ export default function TryOnModal({
           )}
           {result?.matchedKit && <LookMatchedKit kit={result.matchedKit} recipeSlug={result.selectedOptions.recipeSlug}
             scanId={result.savedAnalysisId} token={result.matchToken} isLogin={isLogin} onAdded={GetBagCount} />}
+          {hasMatchedPreview && <button type="button" className="border border-mocha px-3 py-2 text-sm"
+            onClick={() => setLivePreview("matched")}>Try matched shades live</button>}
           {result?.selectedOptions?.recipeSlug && !result.matchedKit && (
             <LookRecipes recipes={recipes.filter((recipe) => recipe.slug === result.selectedOptions.recipeSlug)}
               categories={lookCategories} isLogin={isLogin} scanId={result.savedAnalysisId} ownedRoles={result.selectedOptions.ownedRoles} onAdded={GetBagCount} />
           )}
 
-          {isLogin && (
-            <label className="mt-4 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={saveResult} onChange={(event) => setSaveResult(event.target.checked)} />
-              Save my assessment to my account
-            </label>
-          )}
+          {isLogin && <ScanSaveConsent saveResult={saveResult} setSaveResult={setSaveResult}
+                  savePhoto={savePhoto} setSavePhoto={setSavePhoto} photoDays={photoRetentionDays} />}
 
           <div className="mt-5 flex items-center justify-between">
             <button

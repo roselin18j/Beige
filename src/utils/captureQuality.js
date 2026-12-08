@@ -65,7 +65,28 @@ const degrees = (rad) => 180 * rad / Math.PI;
 const limit = (value) => Math.min(1, Math.max(0, value));
 const fail = (message) => ({ accepted: false, score: 0, message });
 
-export function checkCapture(canvas, detector, settings, angle) {
+// Average small patches on both cheeks. The image remains on the device for this measurement.
+export function sampleCheekColour(canvas, points) {
+  const context = canvas.getContext("2d");
+  const radius = Math.max(1, Math.round(Math.abs(points[234].x - points[454].x) * canvas.width * 0.035));
+  const samples = [50, 280].map((index) => {
+    const { x, y } = points[index];
+    const left = Math.max(0, Math.min(canvas.width - 1, Math.floor(x * canvas.width) - radius));
+    const top = Math.max(0, Math.min(canvas.height - 1, Math.floor(y * canvas.height) - radius));
+    const pixels = context.getImageData(left, top, Math.min(canvas.width - left, radius * 2 + 1),
+      Math.min(canvas.height - top, radius * 2 + 1)).data;
+    const channels = [[], [], []];
+    for (let i = 0; i < pixels.length; i += 4) {
+      for (let channel = 0; channel < 3; channel += 1) channels[channel].push(pixels[i + channel]);
+    }
+    return channels.map((values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]);
+  });
+  // Do not estimate a tone when the cheeks are lit very differently.
+  if (samples[0].some((value, channel) => Math.abs(value - samples[1][channel]) > 28)) return null;
+  return samples[0].map((value, channel) => Math.round((value + samples[1][channel]) / 2));
+}
+
+export function checkCapture(canvas, detector, settings, angle, measureTone = false) {
   const result = detector.detect(canvas);
   if (result.faceLandmarks.length !== 1) return fail(result.faceLandmarks.length > 1
     ? "Only one face should be in the frame." : "Keep your face fully visible in the centre of the frame.");
@@ -101,6 +122,8 @@ export function checkCapture(canvas, detector, settings, angle) {
   return {
     accepted: score >= settings.minimumQuality,
     score,
+    colour: measureTone && angle === "front" && score >= settings.minimumQuality
+      ? sampleCheekColour(canvas, points) : null,
     message: score >= settings.minimumQuality ? "Ready to capture." : "Improve lighting or focus before continuing.",
   };
 }

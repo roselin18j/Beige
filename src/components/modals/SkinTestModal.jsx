@@ -1,3 +1,5 @@
+import SkinZoneFindings from "./SkinZoneFindings";
+import ScanSaveConsent from "./ScanSaveConsent";
 import { useState } from "react";
 // import { api_base_url } from "../../utils/env"
 import { env } from "../../utils/env";
@@ -70,7 +72,9 @@ const hairQuestions = [
 export default function SkinTestModal() {
   const { close: onClose, onSkinRecommendation: onAdd, open, products, aiAvailability } = useAppContext();
   const [consent, setConsent] = useState(false);
+  const [advisorConsent, setAdvisorConsent] = useState(false);
   const [saveResult, setSaveResult] = useState(false);
+  const [savePhoto, setSavePhoto] = useState(false);
   const [savedScanId, setSavedScanId] = useState(null);
   const [routineKey, setRoutineKey] = useState("");
   const isLogin = useSelector(selectIsLogin);
@@ -212,6 +216,7 @@ export default function SkinTestModal() {
       const formData = new FormData();
 
       formData.append("image", captures.front.files[0]);
+      if (captures.front.colour) formData.append("cheekColour", captures.front.colour.join(","));
       const selectedCaptures = neededAngles.map((angle) => captures[angle]);
       if (neededAngles.length === 3) {
         formData.append("left", captures.left.files[0]);
@@ -222,7 +227,9 @@ export default function SkinTestModal() {
       formData.append("captureSource", selectedCaptures.some(({ source }) => source === "upload") ? "upload" : "camera");
       formData.append("captureQuality", String(Math.min(...selectedCaptures.map(({ score }) => score))));
       formData.append("consent", "true");
+      formData.append("advisorConsent", String(advisorConsent));
       formData.append("saveResult", String(isLogin && saveResult));
+      formData.append("savePhoto", String(Boolean(isLogin && saveResult && savePhoto && aiAvailability?.photoRetentionDays)));
       formData.append("answers", JSON.stringify(questionAnswerArray));
       if (bank) {
         formData.append("questionnaire", JSON.stringify(questionnaireAnswers));
@@ -273,7 +280,9 @@ export default function SkinTestModal() {
   const hairCondition =
     AnalysisResult?.hairAnalysis?.hairCondition || "Not assessed";
   const skinTone =
-    AnalysisResult?.skinAnalysis?.skinToneObservation || "Not assessed";
+    AnalysisResult?.skinAnalysis?.tone?.monk
+      ? `Estimated Monk ${AnalysisResult.skinAnalysis.tone.monk}`
+      : AnalysisResult?.skinAnalysis?.skinToneObservation || "Not assessed";
   const skinSummary = AnalysisResult?.skinAnalysis?.summary || "";
   const hairSummary = AnalysisResult?.hairAnalysis?.summary || "";
   const visibleConcerns =
@@ -494,6 +503,8 @@ export default function SkinTestModal() {
                 </ul>
               </div>
             )}
+
+            <SkinZoneFindings findings={AnalysisResult?.skinAnalysis?.zoneFindings} />
 
             {routine && <SkinRoutine options={routineOptions} routine={routine}
               products={availableProducts} onSelect={setRoutineKey} />}
@@ -768,18 +779,14 @@ export default function SkinTestModal() {
                 setAnswer={(key, value) => setFollowUpAnswers((previous) => ({ ...previous, [key]: value }))} />
             </>}
 
-            {step === 3 && !consent && <FaceCaptureConsent additionalText={skinTexts?.consent} onAgree={() => { aiAnalyze.event("skin", "consent"); setConsent(true); }} />}
+            {step === 3 && !consent && <FaceCaptureConsent additionalText={skinTexts?.consent} claudeAdvisorEnabled={aiAvailability?.claudeAdvisorEnabled} onAgree={() => { aiAnalyze.event("skin", "consent"); setAdvisorConsent(Boolean(aiAvailability?.claudeAdvisorEnabled)); setConsent(true); }} />}
 
             {step === 3 && consent && (
               <>
                 <SkinCapture settings={captureSettings} captures={captures} onChange={setCaptures} />
 
-                {isLogin && (
-                  <label className="mt-4 flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={saveResult} onChange={(event) => setSaveResult(event.target.checked)} />
-                    Save my assessment to my account
-                  </label>
-                )}
+                {isLogin && <ScanSaveConsent saveResult={saveResult} setSaveResult={setSaveResult}
+                  savePhoto={savePhoto} setSavePhoto={setSavePhoto} photoDays={aiAvailability?.photoRetentionDays} />}
 
               </>
             )}
