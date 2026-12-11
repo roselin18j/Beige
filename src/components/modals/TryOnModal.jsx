@@ -1,3 +1,4 @@
+import VariantSwatch from "../VariantSwatch.jsx";
 import ScanSaveConsent from "./ScanSaveConsent";
 import LiveMakeupPreview from "./LiveMakeupPreview";
 import { defaultSkinCapture, getUploadFrame } from "./SkinCapture";
@@ -93,12 +94,12 @@ export default function TryOnModal({
 
   useEffect(() => {
     let active = true;
-    aiAnalyze.shades().then(({ shades }) => {
-      if (active && Array.isArray(shades)) setCatalog(shades);
-    }).catch(() => { /* The general colour palette remains available. */ });
     let revision = 0;
     function refreshLooks() {
       const request = ++revision;
+      aiAnalyze.shades().then(({ shades }) => {
+        if (active && request === revision && Array.isArray(shades)) setCatalog(shades);
+      }).catch(() => { /* The general colour palette remains available. */ });
       aiAnalyze.config("look").then((answer) => {
         if (active && request === revision) {
           setBank(answer.questionnaire || null);
@@ -144,7 +145,8 @@ export default function TryOnModal({
       .filter((shade) => /^#[0-9a-f]{6}$/i.test(shade?.hex || ""))
       .map((shade) => {
         const id = shade.variantId || shade.id;
-        return [id, { id, color: shade.hex, name: shade.productName + " · " + shade.label }];
+        return [id, { id, color: shade.hex, name: shade.productName + " · " + shade.label,
+          swatchUrl: shade.swatchUrl, shadeCode: shade.shadeCode }];
       })).values(),
   ];
   const matchedLips = matchedOptions("lipstick");
@@ -412,16 +414,6 @@ export default function TryOnModal({
   );
 
   // ---------- small UI pieces ----------
-  const Swatch = ({ color }) =>
-    color ? (
-      <span
-        className="h-3.5 w-3.5 rounded-full border border-black/10"
-        style={{ backgroundColor: color }}
-      />
-    ) : (
-      <span className="h-3.5 w-3.5 rounded-full border border-line bg-white" />
-    );
-
   const Chip = ({ item, selected, onClick }) => (
     <button
       type="button"
@@ -432,8 +424,8 @@ export default function TryOnModal({
         : "border-line bg-white hover:border-mocha"
         }`}
     >
-      <Swatch color={item.color} />
-      {item.name}
+      <VariantSwatch color={item.color} image={item.swatchUrl} className="size-3.5" />
+      {item.name}{item.shadeCode && ` · ${item.shadeCode}`}
     </button>
   );
 

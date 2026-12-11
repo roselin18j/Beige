@@ -155,16 +155,18 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-
-    getallProduct().then((loadedProducts) => {
-
-      if (active) {
-        setProducts(loadedProducts);
-      }
-    });
-
+    let revision = 0;
+    function refreshProducts() {
+      const request = ++revision;
+      getallProduct().then((loadedProducts) => {
+        if (active && request === revision) setProducts(loadedProducts);
+      }).catch(() => { /* Keep the current catalog during a refresh failure. */ });
+    }
+    refreshProducts();
+    window.addEventListener("focus", refreshProducts);
     return () => {
       active = false;
+      window.removeEventListener("focus", refreshProducts);
     };
   }, []);
 
@@ -238,7 +240,9 @@ export default function App() {
       navigate("/", { replace: true });
       return;
     }
-    setModal({ type: "product", productId: product.id, scanId: location.state?.scanId });
+    const scanId = location.state?.scanId;
+    setModal((current) => current?.type === "product" && current.productId === product.id && current.scanId === scanId
+      ? current : { type: "product", productId: product.id, scanId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productRef, products]);
 

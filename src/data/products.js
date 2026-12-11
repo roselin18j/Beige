@@ -149,7 +149,7 @@ const normalizeImageUrl = (value) => {
   return `${env.api_base_url}/${url.replace(/^\/+/, "")}`;
 };
 
-export const normalizeProduct = (item) => {
+export const normalizeProductVariants = (item) => {
   const sizes = splitOptions(item.size);
   const shades = splitOptions(item.shade);
 
@@ -157,10 +157,12 @@ export const normalizeProduct = (item) => {
 
   const price = toNumber(item.sellingPrice || item.discount_price || item.final_price || item.price);
   const realVariants = item.sellableVariants || [];
-  const variants = realVariants.length ? realVariants.map((variant) => ({
+  return realVariants.length ? realVariants.map((variant) => ({
     id: variant.id,
     label: variant.label,
     color: variant.color,
+    shadeCode: variant.shadeCode,
+    swatchUrl: normalizeImageUrl(variant.swatchUrl),
     price: variant.price == null ? price : toNumber(variant.price),
     stock: Number(variant.stock) || 0,
   })) : options.map((label, index) => ({
@@ -170,9 +172,13 @@ export const normalizeProduct = (item) => {
     price,
     stock: Number(item.quantity) || 0,
   }));
+};
 
+export const normalizeProduct = (item) => {
+  const variants = normalizeProductVariants(item);
   return {
     id: String(item._id || item.id),
+    productType: item.productType,
     slug: item.slug || "",
     sku: item.sku || "",
     metaTitle: item.metaTitle || "",
@@ -225,7 +231,7 @@ export const getallProduct = async () => {
     return products.map(normalizeProduct);
   } catch (error) {
     console.error("Product API error:", error);
-    return [];
+    throw error;
   }
 };
 

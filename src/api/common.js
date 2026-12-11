@@ -29,6 +29,10 @@ export const commonApi = {
     );
   },
 
+  productVariants: (productId) => ApiRequest.get(
+    `${env.api_base_url}${env.user_end_point}/products/${encodeURIComponent(productId)}/variants`,
+  ),
+
   productReviews: async (productId) => {
     return ApiRequest.get(
       `${env.api_base_url}${env.user_end_point}/products/${encodeURIComponent(productId)}/reviews`,

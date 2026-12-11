@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAppContext } from "../context/AppContext.jsx";
 import { applyOffer } from "../utils/offers.js";
+import VariantSwatch from "./VariantSwatch.jsx";
 
 export function ProductArt({ product }) {
   return (
@@ -43,7 +44,7 @@ export default function ProductCard({ product: p, saved }) {
     : null;
   const showDeal = Boolean(deal && deal.discount > 0);
 
-  const hasColors = p.variants.some((variant) => variant.color);
+  const shades = p.variants.filter((variant) => variant.color || variant.swatchUrl);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const userData = useSelector(selectAuthUser);
@@ -145,21 +146,15 @@ export default function ProductCard({ product: p, saved }) {
 
       {/* Variant colors or sizes */}
       <div className="mt-2 flex min-h-4 items-center gap-2 text-[10px] text-muted">
-        {hasColors ? (
+        {shades.length ? (
           <>
             <div className="flex items-center gap-1">
-              {p.variants
-                .filter((variant) => variant.color)
-                .map((variant) => (
-                  <span
-                    key={variant.id}
-                    title={variant.label}
-                    className="size-3 rounded-full border border-black/10"
-                    style={{ backgroundColor: variant.color }}
-                  />
-                ))}
+              {shades.map((variant) => (
+                <VariantSwatch key={variant.id} color={variant.color} image={variant.swatchUrl}
+                  title={variant.shadeCode ? `${variant.label} · ${variant.shadeCode}` : variant.label} />
+              ))}
             </div>
-            <span>{p.variants.length} shades</span>
+            <span>{shades.length} {shades.length === 1 ? "shade" : "shades"}</span>
           </>
         ) : (
           <span>{p.variants.map((variant) => variant.label).join(" / ")}</span>

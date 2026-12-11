@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { aiAnalyze } from "../../api/Aianalyze";
+import VariantSwatch from "../VariantSwatch.jsx";
 
 export default function LookMatchedKit({ kit, recipeSlug, scanId, token, isLogin, onAdded }) {
   const [busy, setBusy] = useState("");
@@ -32,9 +33,8 @@ export default function LookMatchedKit({ kit, recipeSlug, scanId, token, isLogin
           {tutorialImage && <img src={tutorialImage} alt={title} loading="lazy" className="mt-1 max-h-40 object-contain" />}
           {tutorialVideo && <a href={tutorialVideo} target="_blank" rel="noreferrer" className="underline">Watch tutorial</a>}
           {chosen && <p>
-            {chosen.hex && <span aria-hidden="true" className="mr-1 inline-block size-4 rounded-full border border-line align-middle"
-              style={{ backgroundColor: chosen.hex }} />}
-            {chosen.productName}{chosen.label && " · " + chosen.label}
+            {chosen.hex && <VariantSwatch color={chosen.hex} image={chosen.swatchUrl} className="mr-1 size-4 align-middle" />}
+            {chosen.productName}{chosen.label && " · " + chosen.label}{chosen.shadeCode && " · " + chosen.shadeCode}
           </p>}
           {chosen && token && <button type="button" className="mt-1 underline disabled:opacity-50"
             disabled={Boolean(busy)} onClick={() => addKit(chosen.productId)}>
@@ -48,8 +48,11 @@ export default function LookMatchedKit({ kit, recipeSlug, scanId, token, isLogin
           </p>}
           {chosen && shades.some(({ id }) => id !== chosen.variantId) && <details className="text-xs text-muted">
             <summary className="cursor-pointer">Shade alternatives</summary>
-            <ul>{shades.filter(({ id }) => id !== chosen.variantId).map(({ id, label, productName }) => (
-              <li key={id}>{productName} · {label}</li>
+            <ul>{shades.filter(({ id }) => id !== chosen.variantId).map(({ id, label, productName, hex, shadeCode, swatchUrl }) => (
+              <li key={id}>
+                <VariantSwatch color={hex} image={swatchUrl} className="mr-1 size-3 align-middle" />
+                {productName} · {label}{shadeCode && " · " + shadeCode}
+              </li>
             ))}</ul>
           </details>}
         </li>
