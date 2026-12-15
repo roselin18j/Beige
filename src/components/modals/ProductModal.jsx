@@ -33,8 +33,8 @@ export default function ProductModal({ productId, scanId }) {
   const [variantRetry, setVariantRetry] = useState(0);
   const currentVariants = variantData?.productId === rawProductId ? variantData : null;
   const variants = currentVariants?.variants || product?.variants || [];
-  const selectedVariant = variants.find(({ id }) => selectedId === id)
-    || variants.find(({ stock }) => stock > 0) || variants[0];
+  const selectedVariant = variants.find(({ id, stock }) => selectedId === id && stock > 0)
+    || variants.find(({ stock }) => stock > 0) || variants.find(({ id }) => selectedId === id) || variants[0];
   const [priceInfo, setPriceInfo] = useState(null); // response.data from getProductPrice
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(0);
@@ -258,6 +258,8 @@ export default function ProductModal({ productId, scanId }) {
                   <button
                     key={variant.id}
                     type="button"
+                    disabled={variant.stock <= 0}
+                    aria-pressed={selectedVariant.id === variant.id}
                     onClick={() => {
                       setSelectedId(variant.id);
                       setQuantity(1);
@@ -265,7 +267,7 @@ export default function ProductModal({ productId, scanId }) {
                     className={`flex items-center gap-2 border px-4 py-2 text-xs transition ${selectedVariant.id === variant.id
                         ? "border-mocha bg-mocha text-white"
                         : "border-line text-ink hover:border-mocha"
-                      }`}
+                      } ${variant.stock <= 0 ? "cursor-not-allowed opacity-40" : ""}`}
                   >
                     {(variant.color || variant.swatchUrl) && <VariantSwatch color={variant.color} image={variant.swatchUrl} className="size-5" />}
                     {variant.label}{variant.shadeCode && ` · ${variant.shadeCode}`}
