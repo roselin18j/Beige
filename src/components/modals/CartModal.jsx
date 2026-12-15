@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GripHorizontal,
   Minus,
@@ -50,7 +50,6 @@ const roundMoney = (amount) => Math.round((Number(amount) + Number.EPSILON) * 10
 
 export default function CartModal() {
   const {
-    updateCartQuantity: onUpdateQuantity,
     close: onClose,
     GetBagCount: onBagCountChange,
   } = useAppContext();
@@ -61,6 +60,14 @@ export default function CartModal() {
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const [updatingQuantity, setUpdatingQuantity] = useState(false);
+  const [shippingSettings, setShippingSettings] = useState(null);
+  const [enteredPincode, setEnteredPincode] = useState("");
+  const [creditPaise, setCreditPaise] = useState(0);
+  const [useStoreCredit, setUseStoreCredit] = useState(false);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const checkoutInProgress = useRef(false);
+  const creditCheckoutId = useRef(null);
 
   const userData = useSelector(selectAuthUser);
   const isLogin = useSelector(selectIsLogin);
@@ -73,9 +80,10 @@ export default function CartModal() {
   ------------------------------------------------------------------ */
   const lines = useMemo(() => {
     return (cartProducts || [])
-      .filter((item) => item && item.productid)
+      .filter((item) => item?._id)
       .map((item) => {
-        const product = item.productid;
+        const product = item.productid || {};
+        const option = item.variant;
         const pricing = item.pricing || null;
         const parsedQuantity = Number(item.quantity);
         const qty = Number.isFinite(parsedQuantity) && parsedQuantity > 0
@@ -109,21 +117,23 @@ export default function CartModal() {
           category: product.category || "",
           product: {
             id: product._id,
-            name: product.productname,
+            name: product.productname || "Unavailable product",
             image: product.productimages?.[0]?.media || "",
           },
           variant: {
-            id: product._id,
+            id: option?.id || item.variantId,
             price: unitFinal, // final unit price
             originalPrice: unitOriginal,
             gstPrice: Number(product.gstPrice || 0),
-            size: product.size || "",
-            shade: product.shade || "",
+            size: option?.size || "",
+            shade: option?.shade || "",
             discount_price: Number(product.discount_price || 0),
-            label: "",
-            color: null,
+            label: option?.label || "",
+            color: option?.color || null,
+            stock: option?.stock ?? 0,
           },
           qty,
+          available: item.available !== false && Boolean(item.productid),
           offer: offerActive
             ? {
                 name: pricing.offerName,
@@ -157,14 +167,14 @@ export default function CartModal() {
       ).unwrap();
 
       setCartProducts(
-        (res?.data?.product || []).filter((i) => i && i.productid)
+        (res?.data?.product || []).filter((i) => i?._id)
       );
 
       const savedCode = res?.data?.promoCode;
       if (savedCode) {
         setCouponCode(savedCode);
         try {
-          const quote = await commonApi.applyCoupon({ code: savedCode });
+          const quote = await commonApi.applyCoupon({ code: savedCode, pincode: completePincode });
           setAppliedCoupon(quote?.data || null);
         } catch (couponError) {
           setAppliedCoupon(null);
@@ -202,7 +212,7 @@ export default function CartModal() {
     }
     setCouponLoading(true);
     try {
-      const response = await commonApi.applyCoupon({ code });
+      const response = await commonApi.applyCoupon({ code, pincode: completePincode });
       setAppliedCoupon(response?.data || null);
       setCouponCode(response?.data?.coupon?.code || code);
       toast.success(response?.message || "Coupon applied");
@@ -212,6 +222,7 @@ export default function CartModal() {
       setCouponLoading(false);
     }
   };
+
 
   useEffect(() => {
     if (isLogin && userData?.id) {
@@ -224,12 +235,12 @@ export default function CartModal() {
      Delete item
   ------------------------------------------------------------------ */
   const handleDelete = async (item) => {
-    if (!item?.productid?._id) return;
+    if (!item?._id) return;
 
     try {
       const payload = {
         userid: userData.id,
-        productid: item.productid._id,
+        lineId: item._id,
         type: "delete",
       };
 
@@ -251,16 +262,29 @@ export default function CartModal() {
      Quantity change (lines are re-priced from `pricing` in the memo)
   ------------------------------------------------------------------ */
   const handleQuantity = async (key, nextQty) => {
-    await clearCoupon(true);
-    setCartProducts((prev) =>
-      prev.map((p) => (p._id === key ? { ...p, quantity: nextQty } : p))
-    );
-    onUpdateQuantity?.(key, nextQty);
+    const item = cartProducts.find((product) => product._id === key);
+    if (!item?._id || updatingQuantity) return;
+    setUpdatingQuantity(true);
+    try {
+      await dispatch(cartList({
+        lineId: item._id,
+        quantity: nextQty,
+        type: "update",
+      })).unwrap();
+      await GetCart();
+    } catch (error) {
+      toast.error(error?.message || "Unable to update the quantity.");
+    } finally {
+      setUpdatingQuantity(false);
+    }
   };
 
   /* ------------------------------------------------------------------
      Delivery address (from userData; form values override if typed)
   ------------------------------------------------------------------ */
+  const savedAddress = addr.address || userData?.default_address || userData?.address || userData?.other_address?.[0]?.address || "";
+  const pincode = enteredPincode || String(savedAddress).match(/\b[1-9]\d{5}\b/g)?.at(-1) || "";
+  const completePincode = /^[1-9]\d{5}$/.test(pincode) ? pincode : "";
   const getDeliveryAddress = () => ({
     name: (
       addr.name ||
@@ -270,19 +294,34 @@ export default function CartModal() {
     ).trim(),
     mobile: (addr.mobile || userData?.mobile || "").trim(),
     email: userData?.email || "",
-    address: (
-      addr.address ||
-      userData?.default_address ||
-      userData?.address ||
-      userData?.other_address?.[0]?.address ||
-      ""
-    ).trim(),
+    address: String(savedAddress).trim(),
+    pincode: completePincode,
   });
+
+  useEffect(() => {
+    let active = true;
+    commonApi.checkoutSettings(completePincode).then((options) => {
+      if (active) setShippingSettings({ ...options, pincode: completePincode });
+    }).catch(() => { if (active) setShippingSettings(null); });
+    return () => { active = false; };
+  }, [completePincode]);
 
   /* ------------------------------------------------------------------
      Payment
   ------------------------------------------------------------------ */
+  useEffect(() => {
+    if (!isLogin) return undefined;
+    let active = true;
+    commonApi.storeCredit().then(({ balancePaise }) => {
+      if (active) setCreditPaise(balancePaise || 0);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [isLogin]);
+
   const handlePay = async () => {
+    if (updatingQuantity || checkoutInProgress.current) return;
+    checkoutInProgress.current = true;
+    setPlacingOrder(true);
     try {
       if (!isLogin || !userData?.id) {
         toast.error("Please login first");
@@ -306,16 +345,21 @@ export default function CartModal() {
       if (
         !deliveryAddress.name ||
         !deliveryAddress.mobile ||
-        !deliveryAddress.address
+        !deliveryAddress.address ||
+        (shippingSettings?.requiresPincode && !deliveryAddress.pincode)
       ) {
         setNeedAddress(true);
         toast.error("Please enter your delivery details to continue");
         return;
       }
 
-      const isLoaded = await loadRazorpay();
+      if (shippingSettings?.pincode === completePincode && shippingSettings?.serviceable === false) {
+        setNeedAddress(true);
+        toast.error("Delivery is unavailable for this pincode.");
+        return;
+      }
 
-      if (!isLoaded || !window.Razorpay) {
+      if (!useStoreCredit && (!await loadRazorpay() || !window.Razorpay)) {
         toast.error("Unable to load Razorpay checkout");
         return;
       }
@@ -327,9 +371,20 @@ export default function CartModal() {
         return;
       }
 
-      const orderResponse = await dispatch(
-        createOrder({ deliveryAddress })
-      ).unwrap();
+      if (useStoreCredit) creditCheckoutId.current ||= window.crypto.randomUUID();
+      const orderResponse = await dispatch(createOrder({
+        deliveryAddress,
+        ...(useStoreCredit ? { paymentMethod: "STORE_CREDIT", checkoutId: creditCheckoutId.current } : {}),
+      })).unwrap();
+
+      if (orderResponse?.success && orderResponse.data?.paidWithStoreCredit) {
+        creditCheckoutId.current = null;
+        toast.success(orderResponse.message || "Order paid with store credit.");
+        await GetCart();
+        onBagCountChange?.();
+        onClose?.();
+        return;
+      }
 
       const rpOrder = orderResponse?.data?.razorpayOrderId
         ? orderResponse.data
@@ -344,10 +399,10 @@ export default function CartModal() {
       setAppliedCoupon(checkout.totalAmount ? checkout : null);
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: rpOrder.razorpayKeyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: rpOrder.amount, // already in paise from backend
         currency: rpOrder.currency,
-        name: "NEWME",
+        name: "Beige",
         description: "Beauty and Skincare Products",
         order_id: rpOrder.razorpayOrderId,
         prefill: {
@@ -358,56 +413,18 @@ export default function CartModal() {
 
         handler: async function (response) {
           try {
-            const orderData = {
-              product: lines.map((item) => ({
-                productid: item.product.id,
-                category: item.category,
-                productname: item.product.name,
-                productimages: item.product.image,
-                productdetails: [
-                  {
-                    price: item.variant.price, // final unit price (after offer)
-                    originalPrice: item.variant.originalPrice,
-                    offerName: item.offer?.name || "",
-                    gstPrice: item.variant.gstPrice,
-                    size: item.variant.size,
-                    shade: item.variant.shade,
-                    quantity: item.qty,
-                    discount_price: item.variant.discount_price,
-                  },
-                ],
-              })),
-
-              delivery_Address: deliveryAddress,
-
-              productStatus: "Ordered",
-              shippingCharge: Number(checkout.shippingCharge || 0),
-              gstPercentage: Number(checkout.gstPercentage || 0),
-              totalDiscount: Number(checkout.discountAmount || 0),
-              offerDiscount: offerSavings,
-              subtotal: Number(checkout.subtotal || subtotal),
-              taxAmount: Number(checkout.taxAmount || 0),
-              barcode: "",
-              couponDiscount: Number(checkout.couponDiscount || 0),
-              couponDiscountAmount: Number(checkout.discountAmount || 0),
-              promoCode: checkout.coupon?.code || checkout.promoCode || "",
-              deliveryDate: null,
-            };
-
             const verifyResponse = await dispatch(
               verifyPayment({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
-                userid: userData.id,
-                orderData,
               })
             ).unwrap();
 
             const verifyData = verifyResponse?.data ?? verifyResponse;
 
             if (verifyResponse?.success || verifyData?.success) {
-              toast.success("Payment successful!");
+              toast.success(verifyResponse?.message || "Payment received.");
               await GetCart();
               onBagCountChange?.();
               onClose?.();
@@ -442,6 +459,9 @@ export default function CartModal() {
     } catch (error) {
       console.log("Payment Error:", error);
       toast.error(error?.message || "Unable to process payment");
+    } finally {
+      checkoutInProgress.current = false;
+      setPlacingOrder(false);
     }
   };
 
@@ -505,17 +525,13 @@ export default function CartModal() {
   }
 
   const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
-  // Checkout calculates shipping eligibility from the original item subtotal.
-  const remaining = Math.max(FREE_SHIPPING_THRESHOLD - originalSubtotal, 0);
-  const progress = Math.min((originalSubtotal / FREE_SHIPPING_THRESHOLD) * 100, 100);
-  const couponTotal = Number(appliedCoupon?.totalAmount);
-  const couponOfferSavings = Number(appliedCoupon?.offerDiscount);
-  const offerSavingsNotInCouponQuote = Number.isFinite(couponOfferSavings)
-    ? Math.max(0, offerSavings - couponOfferSavings)
-    : offerSavings;
-  const displayedTotal = Number.isFinite(couponTotal)
-    ? roundMoney(Math.max(0, couponTotal - offerSavingsNotInCouponQuote))
-    : subtotal;
+  const freeShippingThreshold = shippingSettings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
+  const remaining = Math.max(freeShippingThreshold - subtotal, 0);
+  const progress = freeShippingThreshold ? Math.min((subtotal / freeShippingThreshold) * 100, 100) : 100;
+  const freeShippingCoupon = appliedCoupon?.coupon?.type === "FREE_SHIPPING";
+  const shipping = freeShippingCoupon || remaining === 0 ? 0 : shippingSettings?.Shipping ?? null;
+  const displayedTotal = roundMoney(Math.max(0, subtotal + (shipping ?? 0) -
+    (freeShippingCoupon ? 0 : appliedCoupon?.discountAmount || 0)));
 
   const inputCls =
     "w-full rounded-md border border-line px-3 py-2 text-[12px] outline-none focus:border-mocha";
@@ -564,7 +580,7 @@ export default function CartModal() {
       <div className="min-h-40 flex-1 overflow-y-auto px-6 max-[768px]:px-3 max-[768px]:pt-4">
         <div className="divide-y divide-line">
           {lines.map(
-            ({ key, product: p, variant, qty, offer, originalTotal, lineTotal, lineSavings }) => (
+            ({ key, product: p, variant, qty, available, offer, originalTotal, lineTotal, lineSavings }) => (
               <article key={key} className="flex gap-3 py-5 sm:gap-4">
                 <div className="relative h-[100px] w-[88px] shrink-0 overflow-hidden rounded-md bg-[#f1e8dc] sm:h-[112px] sm:w-[100px]">
                   <img
@@ -587,7 +603,9 @@ export default function CartModal() {
                       </h3>
 
                       <div className="shrink-0 text-right">
-                        {offer && (
+                        {!available && <p className="mt-2 text-xs text-red-700" role="status">This option is unavailable. Remove it or reduce the quantity.</p>}
+
+                    {offer && (
                           <div className="text-[10px] text-muted line-through">
                             {money(originalTotal)}
                           </div>
@@ -642,7 +660,8 @@ export default function CartModal() {
                     <div className="flex h-8 items-center rounded-md border border-line">
                       <button
                         type="button"
-                        onClick={() => handleQuantity(key, Math.max(qty - 1, 1))}
+                        onClick={() => handleQuantity(key, qty - 1)}
+                        disabled={qty <= 1 || updatingQuantity || variant.stock === 0}
                         className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
                         aria-label="Decrease quantity"
                       >
@@ -656,6 +675,7 @@ export default function CartModal() {
                       <button
                         type="button"
                         onClick={() => handleQuantity(key, qty + 1)}
+                        disabled={!available || updatingQuantity || qty >= variant.stock}
                         className="flex h-full w-8 items-center justify-center text-muted hover:bg-cream"
                         aria-label="Increase quantity"
                       >
@@ -782,17 +802,11 @@ export default function CartModal() {
           <div className="flex items-center justify-between text-muted">
             <span>Shipping</span>
             <span>
-              {appliedCoupon
-                ? appliedCoupon.effectiveShippingCharge > 0
-                  ? money(appliedCoupon.effectiveShippingCharge)
-                  : "Free"
-                : remaining === 0
-                ? "Free"
-                : "Calculated at checkout"}
+              {shippingSettings?.serviceable === false ? "Pincode unavailable" : shipping === null ? "Calculated at checkout" : shipping > 0 ? money(shipping) : "Free"}
             </span>
           </div>
 
-          {appliedCoupon?.discountAmount > 0 && (
+          {appliedCoupon?.discountAmount > 0 && appliedCoupon.coupon?.type !== "FREE_SHIPPING" && (
             <div className="flex items-center justify-between text-green-700">
               <span>Coupon savings</span>
               <span>−{money(appliedCoupon.discountAmount)}</span>
@@ -808,7 +822,7 @@ export default function CartModal() {
           </div>
         </div>
 
-        {needAddress && (
+        {(needAddress || shippingSettings?.serviceable === false) && (
           <div className="mt-4 space-y-2">
             <input
               type="text"
@@ -831,16 +845,29 @@ export default function CartModal() {
               onChange={(e) => setAddr({ ...addr, address: e.target.value })}
               className={inputCls}
             />
+            <label className="block text-sm">Delivery pincode
+              <input type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6}
+                value={pincode} onChange={(event) => setEnteredPincode(event.target.value.replace(/\D/g, ""))}
+                className={inputCls} />
+            </label>
           </div>
         )}
 
+        {isLogin && creditPaise > 0 && <div className="mt-4 text-sm">
+          <p>Store credit balance {money(creditPaise / 100)}</p>
+          <label className="mt-1 flex items-center gap-2">
+            <input type="checkbox" checked={useStoreCredit} disabled={placingOrder}
+              onChange={(event) => setUseStoreCredit(event.target.checked)} />
+            Pay the full total with store credit
+          </label>
+        </div>}
         <button
           type="button"
           onClick={handlePay}
-          disabled={couponLoading}
+          disabled={placingOrder || couponLoading || updatingQuantity || lines.some((line) => !line.available)}
           className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-mocha text-[11px] font-medium tracking-wide text-white transition hover:bg-[#59412e]"
         >
-          PROCEED TO CHECKOUT
+          {placingOrder ? "PLACING ORDER…" : useStoreCredit ? "PAY WITH STORE CREDIT" : "PROCEED TO CHECKOUT"}
           <ArrowRight size={14} />
         </button>
 

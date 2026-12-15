@@ -1,3 +1,13 @@
+import VariantSwatch from "../VariantSwatch.jsx";
+import ScanSaveConsent from "./ScanSaveConsent";
+import LiveMakeupPreview from "./LiveMakeupPreview";
+import { defaultSkinCapture, getUploadFrame } from "./SkinCapture";
+import LookMatchedKit from "./LookMatchedKit";
+import LookRecipes from "./LookRecipes";
+import { aiAnalyze } from "../../api/Aianalyze";
+import AIQuestionnaire, { applicableQuestions, missingRequired } from "./AIQuestionnaire";
+import FaceCaptureConsent from "./FaceCaptureConsent";
+import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { useEffect, useRef, useState } from "react";
 import { X, Camera, Upload, ImagePlus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -30,12 +40,14 @@ export default function TryOnModal({
   onGenerate,
   aiAvailable = true,
 }) {
-  const { close: onClose } = useAppContext();
+  const { close: onClose, GetBagCount } = useAppContext();
   const inputRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const cameraRequest = useRef(0);
   const imageRef = useRef(null);
 
+  const [livePreview, setLivePreview] = useState("");
   const [step, setStep] = useState(1); // 1 = photo, 2 = makeup shades
   const [file, setFile] = useState(null);
   const [image, setImage] = useState(null);
@@ -43,15 +55,105 @@ export default function TryOnModal({
   const [cameraOpen, setCameraOpen] = useState(false);
 
   const [photoConsent, setPhotoConsent] = useState(false);
-  const [sendConsent, setSendConsent] = useState(false);
+  const [saveResult, setSaveResult] = useState(false);
+  const [savePhoto, setSavePhoto] = useState(false);
+  const isLogin = useSelector(selectIsLogin);
 
-  const [lip, setLip] = useState("classic-red");
-  const [foundation, setFoundation] = useState("honey");
+  const [lip, setLip] = useState("none");
+  const [foundation, setFoundation] = useState("none");
+  const [catalog, setCatalog] = useState([]);
+  const [recipes, setRecipes] = useState([]);
+  const [lookCategories, setLookCategories] = useState([]);
+  const [look, setLook] = useState("category:everyday");
+  const [bank, setBank] = useState(null);
+  const [photoRetentionDays, setPhotoRetentionDays] = useState(null);
+  const [referenceSettings, setReferenceSettings] = useState(null);
+  const [referenceFile, setReferenceFile] = useState(null);
+  const [referenceError, setReferenceError] = useState("");
+  const [captureQuality, setCaptureQuality] = useState(null);
+  const [cheekColour, setCheekColour] = useState(null);
+  const [checkingCapture, setCheckingCapture] = useState(false);
+  const [referenceSwatches, setReferenceSwatches] = useState([]);
+  const [monk, setMonk] = useState("");
+  const [undertone, setUndertone] = useState("");
+  const hasReference = Boolean(monk && undertone);
+  const [questionnaireAnswers, setQuestionnaireAnswers] = useState({});
+  const setQuestionAnswer = (key, value) => setQuestionnaireAnswers((previous) => ({ ...previous, [key]: value }));
+  const selectedRecipe = recipes.find((recipe) => `recipe:${recipe.slug}` === look);
+  const selectedCategory = lookCategories.find(({ key }) => `category:${key}` === look);
+  const category = selectedRecipe?.category || selectedCategory?.key;
+  const questions = applicableQuestions(bank, questionnaireAnswers, category);
 
   const [result, setResult] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
+
+  // LOG-20: count each step reached, for the drop-off report.
+  useEffect(() => { aiAnalyze.event("look", "started"); }, []);
+
+  useEffect(() => {
+    let active = true;
+    let revision = 0;
+    function refreshLooks() {
+      const request = ++revision;
+      aiAnalyze.shades().then(({ shades }) => {
+        if (active && request === revision && Array.isArray(shades)) setCatalog(shades);
+      }).catch(() => { /* The general colour palette remains available. */ });
+      aiAnalyze.config("look").then((answer) => {
+        if (active && request === revision) {
+          setBank(answer.questionnaire || null);
+          setPhotoRetentionDays(answer.photoRetentionDays);
+          setReferenceSettings(answer.reference || null);
+          if (!answer.reference?.enabled) setReferenceFile(null);
+          setReferenceSwatches(Array.isArray(answer.referenceSwatches) ? answer.referenceSwatches : []);
+        }
+      }).catch(() => {});
+      aiAnalyze.recipes().then((answer) => {
+        if (!active || request !== revision || !Array.isArray(answer.recipes)) return;
+        setRecipes(answer.recipes);
+        const visible = Array.isArray(answer.categories) ? answer.categories : [];
+        setLookCategories(visible);
+        setLook((current) => {
+          const valid = current.startsWith("recipe:")
+            ? answer.recipes.some(({ slug }) => current === `recipe:${slug}`)
+            : visible.some(({ key }) => current === `category:${key}`);
+          return valid ? current : visible.length ? `category:${visible[0].key}` : "";
+        });
+      }).catch(() => { /* Existing look choices remain visible while the catalog recovers. */ });
+    }
+    refreshLooks();
+    const interval = window.setInterval(refreshLooks, 30000);
+    window.addEventListener("focus", refreshLooks);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshLooks);
+    };
+  }, []);
+
+  const optionsFor = (role, defaults) => {
+    const shades = catalog.filter((shade) => shade.role === role);
+    return shades.length ? [defaults[0], ...shades] : defaults;
+  };
+  const lips = optionsFor("lipstick", lipColours);
+  const foundations = optionsFor("foundation", foundationShades);
+  const matchedOptions = (role) => [
+    { id: "none", name: role === "foundation" ? "No foundation" : "No lipstick" },
+    ...new Map((result?.matchedKit?.steps || []).filter((step) => step.role === role)
+      .flatMap(({ chosen, shades }) => [chosen, ...(shades || [])])
+      .filter((shade) => /^#[0-9a-f]{6}$/i.test(shade?.hex || ""))
+      .map((shade) => {
+        const id = shade.variantId || shade.id;
+        return [id, { id, color: shade.hex, name: shade.productName + " · " + shade.label,
+          swatchUrl: shade.swatchUrl, shadeCode: shade.shadeCode }];
+      })).values(),
+  ];
+  const matchedLips = matchedOptions("lipstick");
+  const matchedFoundations = matchedOptions("foundation");
+  const hasMatchedPreview = matchedLips.length > 1 || matchedFoundations.length > 1;
+  const lipChoice = lips.find(({ id }) => id === lip) || lips[0];
+  const foundationChoice = foundations.find(({ id }) => id === foundation) || foundations[0];
 
   // ---------- cleanup ----------
   imageRef.current = image;
@@ -65,6 +167,8 @@ export default function TryOnModal({
 
   // ---------- image helpers ----------
   const setPhoto = (blob) => {
+    setCaptureQuality(null);
+    setCheekColour(null);
     if (imageRef.current) URL.revokeObjectURL(imageRef.current);
     setFile(blob);
     setImage(URL.createObjectURL(blob));
@@ -75,17 +179,19 @@ export default function TryOnModal({
     setFile(null);
     setImage(null);
     setResult(null);
-    setPhotoConsent(false);
-    setSendConsent(false);
+
   };
 
   // ---------- camera ----------
   const stopCamera = () => {
+    cameraRequest.current += 1;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   };
 
   const openCamera = async () => {
+    stopCamera();
+    const requestId = cameraRequest.current;
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         toast.error("Camera is not supported on this device");
@@ -95,6 +201,10 @@ export default function TryOnModal({
         video: { facingMode: "user" },
         audio: false,
       });
+      if (requestId !== cameraRequest.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraOpen(true);
     } catch (error) {
@@ -148,6 +258,7 @@ export default function TryOnModal({
       return;
     }
     setPhoto(f);
+    closeCamera();
   };
 
   const onFileChange = (e) => {
@@ -162,9 +273,29 @@ export default function TryOnModal({
   };
 
   // ---------- navigation ----------
-  const goToShades = () => {
-    if (!image || !photoConsent) return;
-    setStep(2);
+  const goToShades = async () => {
+    if (!file || !photoConsent || checkingCapture) return;
+    setCheckingCapture(true);
+    try {
+      const tools = await import("../../utils/captureQuality");
+      const frame = await getUploadFrame(file, tools.snapshot);
+      const detector = await tools.createCaptureDetector();
+      try {
+        const quality = frame && tools.checkCapture(frame, detector, defaultSkinCapture, "front", true);
+        if (!quality?.accepted) {
+          aiAnalyze.event("look", "retakes");
+          toast.error(quality?.message || "Unable to check your photo.");
+          return;
+        }
+        setCaptureQuality(quality.score);
+        setCheekColour(quality.colour);
+      } finally { detector.close(); }
+      closeCamera();
+      aiAnalyze.event("look", "capture");
+      setStep(2);
+    } catch {
+      toast.error("Unable to check capture quality. Try a supported photo in even light.");
+    } finally { setCheckingCapture(false); }
   };
 
   const useAnotherPhoto = () => {
@@ -175,6 +306,19 @@ export default function TryOnModal({
 
 
   const handleGenerate = async () => {
+    if (!photoConsent || loading) return;
+    if (look.startsWith("recipe:") && !selectedRecipe) {
+      toast.error("This look is unavailable. Choose another look.");
+      return;
+    }
+    if (selectedRecipe && Boolean(monk || undertone) && !hasReference) {
+      toast.error("Choose both a reference tone and an undertone.");
+      return;
+    }
+    if (missingRequired(questions, questionnaireAnswers)) {
+      toast.error("Answer the required look questions before continuing.");
+      return;
+    }
     if (!file) {
       toast.error("Please add an image or video first.");
       return;
@@ -187,14 +331,37 @@ export default function TryOnModal({
       const formData = new FormData();
 
       formData.append("image", file);
-      formData.append("lipColor", lip);
-      formData.append("foundationShade", foundation);
+      if (captureQuality !== null) formData.append("captureQuality", String(captureQuality));
+      if (cheekColour) formData.append("cheekColour", cheekColour.join(","));
+      if (referenceSettings?.enabled && referenceFile) {
+        formData.append("reference", referenceFile);
+        formData.append("referenceConsent", "true");
+      }
+      formData.append("consent", "true");
+      formData.append("saveResult", String(isLogin && saveResult));
+      formData.append("savePhoto", String(Boolean(isLogin && saveResult && savePhoto && photoRetentionDays)));
+      formData.append("lipColor", lipChoice.name);
+      formData.append("foundationShade", foundationChoice.name);
+      formData.append("look", selectedRecipe?.name || selectedCategory?.name || "Everyday");
+      if (category) formData.append("lookCategory", category);
+      if (bank) {
+        formData.append("questionnaire", JSON.stringify(questionnaireAnswers));
+        formData.append("questionRevision", String(bank.revision));
+      }
+      if (selectedRecipe) {
+        formData.append("recipeSlug", selectedRecipe.slug);
+        if (hasReference) {
+          formData.append("monk", monk);
+          formData.append("undertone", undertone);
+        }
+      }
 
+      aiAnalyze.event("look", "questions");
       const payload = await dispatch(
         makeupBaseAnalyze(formData)
       ).unwrap();
 
-      console.log("Makeup AI Result:", payload);
+
 
       if (!payload?.success || !payload?.data) {
         throw new Error(
@@ -202,9 +369,13 @@ export default function TryOnModal({
         );
       }
 
+      aiAnalyze.event("look", "results");
+      if (payload.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
       setResult({
         ...payload.data,
         selectedOptions: payload.selectedOptions,
+        savedAnalysisId: payload.savedAnalysisId,
+        matchToken: payload.matchToken,
       });
 
       toast.success("Makeup analysis completed.");
@@ -234,36 +405,15 @@ export default function TryOnModal({
   };
 
 
-  useEffect(() => {
-    console.log("Lip State Updated:", lip);
-  }, [lip]);
-
-  useEffect(() => {
-    console.log("Foundation State Updated:", foundation);
-  }, [foundation]);
-
-  const canContinue = Boolean(image && photoConsent);
+  const canContinue = Boolean(image && photoConsent && !checkingCapture);
   const canGenerate = Boolean(
     image &&
-    sendConsent &&
+    photoConsent &&
     !loading &&
-    lip &&
-    lip !== "none" &&
-    foundation &&
-    foundation !== "none"
+    (lipChoice.id !== "none" || foundationChoice.id !== "none" || (selectedRecipe && bank))
   );
 
   // ---------- small UI pieces ----------
-  const Swatch = ({ color }) =>
-    color ? (
-      <span
-        className="h-3.5 w-3.5 rounded-full border border-black/10"
-        style={{ backgroundColor: color }}
-      />
-    ) : (
-      <span className="h-3.5 w-3.5 rounded-full border border-line bg-white" />
-    );
-
   const Chip = ({ item, selected, onClick }) => (
     <button
       type="button"
@@ -274,8 +424,8 @@ export default function TryOnModal({
         : "border-line bg-white hover:border-mocha"
         }`}
     >
-      <Swatch color={item.color} />
-      {item.name}
+      <VariantSwatch color={item.color} image={item.swatchUrl} className="size-3.5" />
+      {item.name}{item.shadeCode && ` · ${item.shadeCode}`}
     </button>
   );
 
@@ -290,7 +440,7 @@ export default function TryOnModal({
     <div className="flex max-h-[90vh] w-full flex-col overflow-hidden">
       {/* HEADER */}
       <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4 sm:px-7">
-        <h2 className="font-serif text-2xl text-ink">Beige AI try-on</h2>
+        <h2 className="font-serif text-2xl text-ink">AI Look Advisor</h2>
 
         <button
           type="button"
@@ -302,10 +452,23 @@ export default function TryOnModal({
         </button>
       </div>
 
-      {/* =============================
-          STEP 1 - PHOTO
-      ============================= */}
-      {step === 1 && (
+      {livePreview && <LiveMakeupPreview
+        lips={livePreview === "matched" ? matchedLips : lips}
+        foundations={livePreview === "matched" ? matchedFoundations : foundations}
+        initialFoundation={livePreview === "matched" ? matchedFoundations[1]?.id : undefined}
+        onBack={() => setLivePreview("")} />}
+      {!livePreview && step === 1 && !photoConsent && (
+        <div className="min-h-0 overflow-y-auto">
+          <LookRecipes recipes={recipes} categories={lookCategories} isLogin={isLogin} onAdded={GetBagCount} />
+          <div className="px-5 pt-3 sm:px-7">
+            <button type="button" onClick={() => setLivePreview("palette")} className="border border-mocha px-4 py-2 text-sm">
+              Try live shades
+            </button>
+          </div>
+          <FaceCaptureConsent onAgree={() => { aiAnalyze.event("look", "consent"); setPhotoConsent(true); }} />
+        </div>
+      )}
+      {!livePreview && step === 1 && photoConsent && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-4 text-sm text-muted">
             Use a clear front-facing image or short video in natural light, with your face and
@@ -437,24 +600,6 @@ export default function TryOnModal({
             onChange={onFileChange}
           />
 
-          <label className="mt-5 flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={photoConsent}
-              onChange={(e) => setPhotoConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-mocha"
-            />
-            <span className="text-xs leading-5 text-ink">
-              I own this image or video or have permission to use it, and agree to send
-              it to the AI provider for analysis and cosmetic recommendations.
-            </span>
-          </label>
-
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Beige does not save the upload to your account. It is sent to the AI
-            provider only when you request an AI feature.
-          </p>
-
           {!aiAvailable && (
             <div className="mt-4">
               <Notice>
@@ -473,7 +618,7 @@ export default function TryOnModal({
                 : "cursor-not-allowed bg-mocha/40 text-white"
                 }`}
             >
-              Choose makeup shades
+              {checkingCapture ? "Checking capture…" : "Choose makeup shades"}
             </button>
           </div>
         </div>
@@ -482,16 +627,85 @@ export default function TryOnModal({
       {/* =============================
           STEP 2 - MAKEUP SHADES
       ============================= */}
-      {step === 2 && (
+      {!livePreview && step === 2 && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-5 text-sm text-muted">
-            Choose a lip colour, a foundation shade, or both. These are preview
-            colours, independent of product availability.
+            Choose a lip colour, a foundation shade, or both. Screen colours are approximate.
           </p>
 
+          <label className="mb-4 block text-sm text-ink">
+            Look
+            <select value={look} onChange={(event) => { setLook(event.target.value); setResult(null); }}
+              className="ml-3 rounded border border-line bg-white p-2">
+              {lookCategories.length === 0 && <option value="">Everyday</option>}
+              {lookCategories.map(({ key, name }) => (
+                <option value={`category:${key}`} key={key}>{name}</option>
+              ))}
+              {lookCategories.map(({ key, name }) => {
+                const looks = recipes.filter(({ category }) => category === key);
+                return looks.length > 0 && <optgroup key={key} label={name}>
+                  {looks.map((recipe) => <option key={recipe.slug} value={`recipe:${recipe.slug}`}>{recipe.name}</option>)}
+                </optgroup>;
+              })}
+              {lookCategories.length === 0 && recipes.length > 0 && <optgroup label="Beige look tutorials">
+                {recipes.map((recipe) => <option key={recipe.slug} value={`recipe:${recipe.slug}`}>{recipe.name}</option>)}
+              </optgroup>}
+            </select>
+          </label>
+
+          {selectedRecipe && bank && referenceSwatches.length > 0 && (
+            <div className="mb-4 rounded border border-line bg-white p-3 text-sm">
+              <h3 className="font-medium">Match this look to a reference tone</h3>
+              <div className="mt-2 flex flex-wrap gap-2" aria-label="Reference skin tones">
+                {referenceSwatches.map((hex, index) => {
+                  const value = String(index + 1);
+                  return <button key={value} type="button" aria-label={"Monk tone " + value}
+                    aria-pressed={monk === value} className="size-8 rounded-full border border-mocha aria-pressed:ring-2"
+                    style={{ backgroundColor: hex }} onClick={() => { setMonk(value); setResult(null); }} />;
+                })}
+              </div>
+              <label className="mt-2 block">Undertone
+                <select value={undertone} className="ml-2 border border-line bg-white p-2 capitalize"
+                  onChange={(event) => { setUndertone(event.target.value); setResult(null); }}>
+                  <option value="">Choose undertone</option>
+                  {["warm", "cool", "neutral", "olive"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <button type="button" className="mt-2 text-xs underline" onClick={() => { setMonk(""); setUndertone(""); setResult(null); }}>
+                Clear reference
+              </button>
+            </div>
+          )}
+          {referenceSettings?.enabled && <section className="mb-4 rounded border border-line bg-white p-3">
+            <label className="block text-sm font-medium">Reference makeup photo (optional)
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full text-xs"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  setReferenceFile(null);
+                  setReferenceError("");
+                  setResult(null);
+                  if (!file) return;
+                  const error = validateMediaFile(file);
+                  if (error || isVideoFile(file)) {
+                    setReferenceError("Choose a JPG, PNG, or WEBP photo up to 10 MB.");
+                    return;
+                  }
+                  setReferenceFile(file);
+                }} />
+            </label>
+            <p className="mt-2 text-xs text-muted">{referenceSettings.disclaimer}</p>
+            {referenceError && <p className="mt-1 text-xs text-red-700" role="alert">{referenceError}</p>}
+            {referenceFile && <p className="mt-2 text-xs">{referenceFile.name}
+              <button type="button" className="ml-3 underline" onClick={() => { setReferenceFile(null); setResult(null); }}>Remove reference</button>
+            </p>}
+          </section>}
+          {questions.length > 0 && <div className="mb-5 rounded border border-line bg-white p-3">
+            <AIQuestionnaire questions={questions} values={questionnaireAnswers} setAnswer={setQuestionAnswer} />
+          </div>}
           <p className="mb-2 text-xs font-medium text-ink">Lip colour</p>
           <div className="mb-4 flex flex-wrap gap-2">
-            {lipColours.map((item) => (
+            {lips.map((item) => (
               <Chip
                 key={item.id}
                 item={item}
@@ -503,7 +717,7 @@ export default function TryOnModal({
 
           <p className="mb-2 text-xs font-medium text-ink">Foundation</p>
           <div className="mb-5 flex flex-wrap gap-2">
-            {foundationShades.map((item) => (
+            {foundations.map((item) => (
               <Chip
                 key={item.id}
                 item={item}
@@ -956,18 +1170,28 @@ export default function TryOnModal({
             this is not an exact shade match.
           </p>
 
-          <label className="mt-4 flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={sendConsent}
-              onChange={(e) => setSendConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-mocha"
-            />
-            <span className="text-xs leading-5 text-ink">
-              I agree to send my permitted image or video to the AI provider
-              for makeup analysis and recommendations.
-            </span>
-          </label>
+          {Object.keys(result?.referenceStyle || {}).length > 0 && (
+            <section className="my-4 rounded border border-line bg-white p-3 text-sm">
+              <h3 className="font-medium">Reference makeup</h3>
+              <ul className="mt-2 space-y-1">
+                {Object.entries(result.referenceStyle).map(([key, value]) => <li key={key}>
+                  {({ lipColor: "Lip colour", eyeColor: "Eye colour", blushColor: "Blush colour",
+                    linerStyle: "Liner style", finish: "Finish" })[key]} · {value}
+                </li>)}
+              </ul>
+            </section>
+          )}
+          {result?.matchedKit && <LookMatchedKit kit={result.matchedKit} recipeSlug={result.selectedOptions.recipeSlug}
+            scanId={result.savedAnalysisId} token={result.matchToken} isLogin={isLogin} onAdded={GetBagCount} />}
+          {hasMatchedPreview && <button type="button" className="border border-mocha px-3 py-2 text-sm"
+            onClick={() => setLivePreview("matched")}>Try matched shades live</button>}
+          {result?.selectedOptions?.recipeSlug && !result.matchedKit && (
+            <LookRecipes recipes={recipes.filter((recipe) => recipe.slug === result.selectedOptions.recipeSlug)}
+              categories={lookCategories} isLogin={isLogin} scanId={result.savedAnalysisId} ownedRoles={result.selectedOptions.ownedRoles} onAdded={GetBagCount} />
+          )}
+
+          {isLogin && <ScanSaveConsent saveResult={saveResult} setSaveResult={setSaveResult}
+                  savePhoto={savePhoto} setSavePhoto={setSavePhoto} photoDays={photoRetentionDays} />}
 
           <div className="mt-5 flex items-center justify-between">
             <button

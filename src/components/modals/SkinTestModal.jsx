@@ -1,22 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import SkinZoneFindings from "./SkinZoneFindings";
+import ScanSaveConsent from "./ScanSaveConsent";
+import { useEffect, useState } from "react";
 // import { api_base_url } from "../../utils/env"
 import { env } from "../../utils/env";
 import {
   X,
   GripHorizontal,
   Check,
-  Camera,
-  Upload,
   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
-import { isVideoFile, validateMediaFile } from "../../utils/mediaUpload.js";
 import { useDispatch, useSelector } from "react-redux";
 import { skinAnalyze } from "../../redux/slices/aiSlice.jsx";
+import { aiAnalyze } from "../../api/Aianalyze";
+import SkinCapture, { defaultSkinCapture } from "./SkinCapture";
+import AIQuestionnaire, { applicableQuestions, missingRequired } from "./AIQuestionnaire";
+import SkinRoutine from "./SkinRoutine";
+import FaceCaptureConsent from "./FaceCaptureConsent";
+import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 
 
+const allergyQuestion = "Any known ingredient allergies?";
+
 const skinQuestions = [
+  { question: "Are you pregnant or breastfeeding?", options: ["No", "Yes", "Prefer not to say"] },
   {
     question: "After cleansing, how does your skin usually feel?",
     options: [
@@ -38,6 +46,7 @@ const skinQuestions = [
     question: "How often do products cause stinging or irritation?",
     options: ["Rarely", "Sometimes", "Often"],
   },
+  { question: allergyQuestion },
 ];
 
 const hairQuestions = [
@@ -61,19 +70,30 @@ const hairQuestions = [
 
 
 export default function SkinTestModal() {
-  const { close: onClose, onSkinRecommendation: onAdd } = useAppContext();
+  const { close: onClose, onSkinRecommendation: onAdd, open, products, aiAvailability } = useAppContext();
+  const [consent, setConsent] = useState(false);
+  const [advisorConsent, setAdvisorConsent] = useState(false);
+  const [saveResult, setSaveResult] = useState(false);
+  const [savePhoto, setSavePhoto] = useState(false);
+  const [savedScanId, setSavedScanId] = useState(null);
+  const [routineKey, setRoutineKey] = useState("");
+  const isLogin = useSelector(selectIsLogin);
   const [step, setStep] = useState(1);
   const [answers, setAnswers] = useState({});
-  const [photo, setPhoto] = useState(null);
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraError, setCameraError] = useState("");
+  const [questionnaireAnswers, setQuestionnaireAnswers] = useState({});
+  const [followUp, setFollowUp] = useState(null);
+  const [followUpAnswers, setFollowUpAnswers] = useState({});
+  const bank = aiAvailability?.questionnaire;
+  const questions = applicableQuestions(bank, questionnaireAnswers);
+  const setQuestionAnswer = (key, value) => setQuestionnaireAnswers((previous) => ({ ...previous, [key]: value }));
+  const [captures, setCaptures] = useState({});
+  const captureSettings = aiAvailability?.capture || defaultSkinCapture;
+  const neededAngles = captureSettings.angles === "three" ? ["front", "left", "right"] : ["front"];
   const [showProfile, setShowProfile] = useState(false);
   const [addedProducts, setAddedProducts] = useState([]);
+  const [addingProducts, setAddingProducts] = useState(false);
   const [AnalysisResult, setAnalysisResult] = useState(null);
   const [loading, setloading] = useState(false)
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const fileInputRef = useRef(null);
   const dispatch = useDispatch();
 
 
@@ -82,7 +102,7 @@ export default function SkinTestModal() {
     const skinAnswers = skinQuestions.map((item, index) => ({
       category: "Skin",
       question: item.question,
-      answer: answers[`1-${index}`] || "",
+      answer: answers[`1-${index}`]?.trim() || "",
     }));
 
     const hairAnswers = hairQuestions.map((item, index) => ({
@@ -91,7 +111,7 @@ export default function SkinTestModal() {
       answer: answers[`2-${index}`] || "",
     }));
 
-    return [...skinAnswers, ...hairAnswers];
+    return bank ? hairAnswers : [...skinAnswers, ...hairAnswers];
   };
 
   const handleAnswer = (questionIndex, answer) => {
@@ -101,114 +121,11 @@ export default function SkinTestModal() {
     }));
   };
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    setCameraOpen(false);
-  };
-
-  useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-
-      if (photo?.url) {
-        URL.revokeObjectURL(photo.url);
-      }
-    };
-  }, [photo]);
-
-  const startCamera = async () => {
-    try {
-      setCameraError("");
-
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Camera is not supported in this browser.");
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
-        audio: false,
-      });
-
-      streamRef.current = stream;
-      setCameraOpen(true);
-    } catch (error) {
-      setCameraError(error.message || "Unable to access camera.");
-    }
-  };
-
-  useEffect(() => {
-    if (cameraOpen && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-      videoRef.current.play().catch(() => { });
-    }
-  }, [cameraOpen]);
-
-  const capturePhoto = () => {
-    const video = videoRef.current;
-
-    if (!video || !video.videoWidth) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    const context = canvas.getContext("2d");
-
-    if (!context) return;
-
-    context.drawImage(video, 0, 0);
-
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-
-        const file = new File([blob], "beige-portrait.jpg", {
-          type: "image/jpeg",
-        });
-
-        setPhoto({
-          file,
-          url: URL.createObjectURL(file),
-        });
-
-        stopCamera();
-      },
-      "image/jpeg"
-    );
-  };
-
-  const handlePhotoUpload = (event) => {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
-    const validationError = validateMediaFile(file);
-    if (validationError) {
-      setCameraError(validationError);
-      return;
-    }
-
-    setCameraError("");
-
-    setPhoto({
-      file,
-      url: URL.createObjectURL(file),
-    });
-
-    stopCamera();
-    event.target.value = "";
-  };
-
-  const removePhoto = () => {
-    if (photo?.url) {
-      URL.revokeObjectURL(photo.url);
-    }
-
-    setPhoto(null);
-  };
-
   const handleBack = () => {
+    if (step === 4) {
+      setFollowUp(null);
+      setFollowUpAnswers({});
+    }
     if (step > 1) {
       setStep((prev) => prev - 1);
     }
@@ -216,17 +133,34 @@ export default function SkinTestModal() {
 
 
 
+  // LOG-20: count each step reached, for the drop-off report.
+  useEffect(() => { aiAnalyze.event("skin", "started"); }, []);
+
+  function showResult(result) {
+    if (!result?.success || !result?.data) throw new Error(result?.message || "Skin analysis failed.");
+    aiAnalyze.event("skin", "results");
+    setAnalysisResult(result.data);
+    setRoutineKey("");
+    setAddedProducts([]);
+    setSavedScanId(result.savedAnalysisId || null);
+    setFollowUp(null);
+    setFollowUpAnswers({});
+    if (result.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
+    setCaptures({});
+    setShowProfile(true);
+  }
+
   const handleContinue = async () => {
     if (step === 1) {
-      const unanswered = skinQuestions.some(
-        (_, index) => !answers[`1-${index}`]
-      );
+      const unanswered = bank ? missingRequired(questions, questionnaireAnswers)
+        : skinQuestions.some((_, index) => !answers[`1-${index}`]?.trim());
 
       if (unanswered) {
-        toast.error("Please answer all skin questions before continuing.");
+        toast.error("Answer the required skin questions before continuing.");
         return;
       }
 
+      aiAnalyze.event("skin", "questions");
       setStep(2);
       return;
     }
@@ -245,10 +179,32 @@ export default function SkinTestModal() {
       return;
     }
 
-    if (loading) return;
+    if (step === 4 && followUp) {
+      if (loading) return;
+      if (missingRequired(followUp.questions, followUpAnswers)) {
+        toast.error("Answer the required follow-up questions before continuing.");
+        return;
+      }
+      setloading(true);
+      try {
+        showResult(await aiAnalyze.skinFollowUp({ token: followUp.token, answers: followUpAnswers }));
+      } catch (error) {
+        toast.error(error?.message || "Unable to complete your assessment.");
+      } finally {
+        setloading(false);
+      }
+      return;
+    }
 
-    if (!photo?.file) {
-      toast.error("Please upload a face image or video.");
+    if (loading || !consent) return;
+    if (bank && missingRequired(questions, questionnaireAnswers)) {
+      setStep(1);
+      toast.error("Review the required skin questions before continuing.");
+      return;
+    }
+
+    if (!neededAngles.every((angle) => captures[angle])) {
+      toast.error("Complete the required captures before continuing.");
       return;
     }
 
@@ -259,26 +215,37 @@ export default function SkinTestModal() {
 
       const formData = new FormData();
 
-      formData.append("image", photo.file);
+      formData.append("image", captures.front.files[0]);
+      if (captures.front.colour) formData.append("cheekColour", captures.front.colour.join(","));
+      const selectedCaptures = neededAngles.map((angle) => captures[angle]);
+      if (neededAngles.length === 3) {
+        formData.append("left", captures.left.files[0]);
+        formData.append("right", captures.right.files[0]);
+      } else {
+        captures.front.files.slice(1).forEach((file, index) => formData.append("frame" + (index + 2), file));
+      }
+      formData.append("captureSource", selectedCaptures.some(({ source }) => source === "upload") ? "upload" : "camera");
+      formData.append("captureQuality", String(Math.min(...selectedCaptures.map(({ score }) => score))));
+      formData.append("consent", "true");
+      formData.append("advisorConsent", String(advisorConsent));
+      formData.append("saveResult", String(isLogin && saveResult));
+      formData.append("savePhoto", String(Boolean(isLogin && saveResult && savePhoto && aiAvailability?.photoRetentionDays)));
       formData.append("answers", JSON.stringify(questionAnswerArray));
-
-      const result = await dispatch(skinAnalyze(formData)).unwrap();
-
-      console.log("Skin Analysis Result:", result);
-
-      if (!result?.success || !result?.data) {
-        throw new Error(
-          result?.message || "Skin analysis failed."
-        );
+      if (bank) {
+        formData.append("questionnaire", JSON.stringify(questionnaireAnswers));
+        formData.append("questionRevision", String(bank.revision));
       }
 
-      setAnalysisResult(result.data);
-
-      toast.success("Your skin analysis completed successfully.");
-
-      stopCamera();
-      setShowProfile(true);
-
+      aiAnalyze.event("skin", "capture");
+      const result = await dispatch(skinAnalyze(formData)).unwrap();
+      if (result?.success && result.followUp) {
+        setCaptures({});
+        setFollowUp(result.followUp);
+        setFollowUpAnswers({});
+        setStep(4);
+        return;
+      }
+      showResult(result);
     } catch (error) {
       console.error("Skin analysis error:", error);
 
@@ -313,7 +280,9 @@ export default function SkinTestModal() {
   const hairCondition =
     AnalysisResult?.hairAnalysis?.hairCondition || "Not assessed";
   const skinTone =
-    AnalysisResult?.skinAnalysis?.skinToneObservation || "Not assessed";
+    AnalysisResult?.skinAnalysis?.tone?.monk
+      ? `Estimated Monk ${AnalysisResult.skinAnalysis.tone.monk}`
+      : AnalysisResult?.skinAnalysis?.skinToneObservation || "Not assessed";
   const skinSummary = AnalysisResult?.skinAnalysis?.summary || "";
   const hairSummary = AnalysisResult?.hairAnalysis?.summary || "";
   const visibleConcerns =
@@ -326,22 +295,47 @@ export default function SkinTestModal() {
     AnalysisResult?.recommendations?.nightRoutine || [];
   const hairCareRoutine =
     AnalysisResult?.recommendations?.hairCareRoutine || [];
-  const dynamicProducts = AnalysisResult?.recommendedProducts || [];
+  const routineOptions = AnalysisResult?.routines || [];
+  const routine = routineOptions.find(({ key }) => key === routineKey) || routineOptions[0];
+  const availableProducts = AnalysisResult?.recommendedProducts || [];
+  const routineProductIds = new Set(routine
+    ? [...routine.steps.AM, ...routine.steps.PM].flatMap((entry) => entry.productIds)
+    : []);
+  const dynamicProducts = routine
+    ? availableProducts.filter(({ _id }) => routineProductIds.has(String(_id)))
+    : availableProducts;
   const disclaimer = AnalysisResult?.disclaimer || "";
+  const safety = AnalysisResult?.safety || {};
+  const skinTexts = aiAvailability?.skinTexts;
+  const lowConfidence = Array.isArray(visibleConcerns) &&
+    visibleConcerns.some((item) => typeof item?.confidence === "string" && item.confidence.toLowerCase() === "low");
 
-  const handleAddToBag = (product) => {
-    const productKey = String(product?._id || product?.productname || "");
-    if (!productKey || addedProducts.includes(productKey)) return;
+  const needsSelection = (recommendation) => {
+    const product = products.find(({ id }) => id === String(recommendation?._id));
+    return (product?.variants || []).filter(({ stock }) => stock > 0).length > 1;
+  };
 
-    if (!onAdd) {
-      toast.error("Cart is not connected.");
+  const handleAddToBag = async (recommendations) => {
+    if (addingProducts) return;
+    if (!isLogin) {
+      toast.error("Sign in to add recommendations to your bag.");
       return;
     }
-
-    const success = onAdd(product);
-
-    if (success) {
-      setAddedProducts((prev) => [...prev, productKey]);
+    setAddingProducts(true);
+    const added = new Set(addedProducts);
+    const addedBefore = added.size;
+    const choicesNeeded = recommendations.some(needsSelection);
+    try {
+      for (const product of recommendations) {
+        const key = String(product?._id || "");
+        if (key && !added.has(key) && !needsSelection(product) && await onAdd(product, savedScanId)) added.add(key);
+      }
+      setAddedProducts([...added]);
+      const count = added.size - addedBefore;
+      if (choicesNeeded) toast.info("Choose an option for the remaining products.");
+      if (count) toast.success(count === 1 ? "Added to your bag." : `Added ${count} products to your bag.`);
+    } finally {
+      setAddingProducts(false);
     }
   };
 
@@ -419,12 +413,15 @@ export default function SkinTestModal() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
                 <p className="text-xs text-[#806D5B]">
-                  Skin type · AI analysis
+                  Skin type
                 </p>
 
                 <h3 className="mt-3 text-[20px] max-[768px]:text-[18px] max-[550px]:text-[16px]  font-semibold leading-6">
                   {getSkinType()}
                 </h3>
+                {AnalysisResult?.skinAnalysis?.skinTypeDescription && (
+                  <p className="mt-2 text-sm">{AnalysisResult.skinAnalysis.skinTypeDescription}</p>
+                )}
               </div>
 
               <div className="border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
@@ -464,30 +461,57 @@ export default function SkinTestModal() {
               </p>
             )}
 
+            {/* SAFETY RULE OUTPUT: dermatologist banner, warnings and why products were chosen */}
+            {(safety.dermBanner || safety.warnings?.length > 0 || safety.messages?.length > 0) && (
+              <div className="mt-4 space-y-2" role="status">
+                {safety.dermBanner && (
+                  <p className="border border-[#A58B70] bg-[#F0E6D6] p-3 text-sm text-[#3F352D]">
+                    {safety.referralText || skinTexts?.referral || "Consider talking with a dermatologist about this concern."}
+                  </p>
+                )}
+                {safety.warnings?.map((text) => (
+                  <p key={text} className="border-l-2 border-[#A58B70] pl-2 text-sm text-[#3F352D]">{text}</p>
+                ))}
+                {safety.messages?.map((text) => (
+                  <p key={text} className="text-xs text-[#806D5B]">{text}</p>
+                ))}
+              </div>
+            )}
+
             {/* VISIBLE CONCERNS */}
             {visibleConcerns.length > 0 && (
               <div className="mt-4">
                 <h3 className="text-sm font-medium mb-2">Visible concerns</h3>
-                <ul className="list-disc pl-5 text-xs leading-5 text-[#806D5B]">
-                  {visibleConcerns.map((concern, i) => (
-                    <li key={i}>
-                      {typeof concern === "string"
-                        ? concern
-                        : concern?.concern ||
-                        concern?.name ||
-                        JSON.stringify(concern)}
+                <ul className="space-y-2">
+                  {visibleConcerns.map((concern) => (
+                    <li key={concern.key} className="border border-[#E2D4C3] p-3 text-sm">
+                      <p className="font-medium text-[#3F352D]">
+                        {concern.icon && <span aria-hidden="true">{concern.icon} </span>}
+                        {concern.concern}{concern.severity && ` · Estimated ${concern.severity.toLowerCase()}`}
+                      </p>
+                      <p className="text-xs capitalize text-[#806D5B]">
+                        {concern.confidence === "self-reported" ? "Self-reported" : concern.confidence + " confidence"}
+                      </p>
+                      {concern.observation && <p className="mt-2">{concern.observation}</p>}
+                      {concern.explanation && <div className="mt-2 space-y-1" dangerouslySetInnerHTML={{ __html: concern.explanation }} />}
+                      {concern.severityText && <p className="mt-2">{concern.severityText}</p>}
+                      {concern.referral && <p className="mt-2 border-l-2 border-[#A58B70] pl-2">
+                        {skinTexts?.referral || "Consider talking with a dermatologist about this concern."}
+                      </p>}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
 
-            {/* ROUTINES */}
-            {(morningRoutine.length > 0 ||
-              nightRoutine.length > 0 ||
+            <SkinZoneFindings findings={AnalysisResult?.skinAnalysis?.zoneFindings} />
+
+            {routine && <SkinRoutine options={routineOptions} routine={routine}
+              products={availableProducts} onSelect={setRoutineKey} />}
+            {((!routine && (morningRoutine.length > 0 || nightRoutine.length > 0)) ||
               hairCareRoutine.length > 0) && (
                 <div className="mt-5 border border-[#E2D4C3] bg-[#F0E6D6] px-4 py-4 text-sm leading-6 text-[#806D5B]">
-                  {morningRoutine.length > 0 && (
+                  {!routine && morningRoutine.length > 0 && (
                     <div className="mb-2">
                       <p className="font-medium text-[#3F352D]">
                         Morning routine
@@ -499,7 +523,7 @@ export default function SkinTestModal() {
                       </ul>
                     </div>
                   )}
-                  {nightRoutine.length > 0 && (
+                  {!routine && nightRoutine.length > 0 && (
                     <div className="mb-2">
                       <p className="font-medium text-[#3F352D]">Night routine</p>
                       <ul className="list-disc pl-5">
@@ -542,8 +566,16 @@ export default function SkinTestModal() {
 
             {dynamicProducts.length === 0 && (
               <p className="text-sm text-[#806D5B]">
-                No product recommendations available yet.
+                {skinTexts?.noRecommendations || "No product recommendations available yet."}
               </p>
+            )}
+
+            {dynamicProducts.length > 1 && (
+              <button type="button" onClick={() => handleAddToBag(dynamicProducts)}
+                disabled={addingProducts || dynamicProducts.every((product) => addedProducts.includes(String(product._id)))}
+                className="mb-3 border border-[#72543D] px-4 py-2 text-sm disabled:opacity-50">
+                {addingProducts ? "Adding…" : "Add routine to bag"}
+              </button>
             )}
 
             {dynamicProducts.map((product) => {
@@ -566,14 +598,16 @@ export default function SkinTestModal() {
 
                     <button
                       type="button"
-                      onClick={() => handleAddToBag(product)}
-                      disabled={isAdded}
+                      onClick={() => needsSelection(product)
+                        ? open("product", String(product._id), { scanId: savedScanId })
+                        : handleAddToBag([product])}
+                      disabled={isAdded || addingProducts}
                       className={`shrink-0 border px-4 py-3 text-xs transition ${isAdded
                         ? "border-black bg-black text-white"
                         : "border-[#A58B70] bg-transparent text-[#3F352D] hover:bg-[#F2EAE0]"
                         }`}
                     >
-                      {isAdded ? "ADDED TO CART ✓" : "ADD TO BAG"}
+                      {isAdded ? "Added to bag" : needsSelection(product) ? "Choose options" : "Add to bag"}
                     </button>
                   </div>
 
@@ -587,6 +621,16 @@ export default function SkinTestModal() {
                     </p>
                   )}
 
+                  {product.ingredientMatches?.map(({ concern, ingredients }) => (
+                    <p key={concern} className="mt-1 text-xs text-[#806D5B]">
+                      {concern} ingredient match · {ingredients.join(", ")}
+                    </p>
+                  ))}
+
+                  {product.safetyNotes?.map((note) => (
+                    <p key={note} className="mt-1 text-xs font-medium text-[#3F352D]">{note}</p>
+                  ))}
+
                   {product.usage && (
                     <p className="mt-1 text-xs leading-5 text-[#806D5B]">
                       Usage: {product.usage}
@@ -596,6 +640,18 @@ export default function SkinTestModal() {
               );
             })}
 
+            {lowConfidence && (AnalysisResult?.lowConfidenceText || skinTexts?.lowConfidence) && (
+              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult?.lowConfidenceText || skinTexts.lowConfidence}</p>
+            )}
+            {aiAvailability?.rescanDays && (
+              <p className="mt-3 text-sm text-[#806D5B]">
+                Re-scan in about {aiAvailability.rescanDays} days to track your progress
+                {savedScanId ? "; your result is saved to your account." : "."}
+              </p>
+            )}
+            {AnalysisResult?.noRecommendationsText && (
+              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult.noRecommendationsText}</p>
+            )}
             {disclaimer && (
               <p className="mt-3 text-xs leading-5 text-[#806D5B]">
                 {disclaimer}
@@ -633,10 +689,11 @@ export default function SkinTestModal() {
             {step === 1 && (
               <>
                 <p className="mb-6 max-[768px]:mb-4 text-sm leading-6 text-[#806D5B]">
-                  Tell us how your skin feels during an ordinary day.
+                  {skinTexts?.intro || "Tell us how your skin feels during an ordinary day."}
                 </p>
 
-                <div className="space-y-8">
+                {bank ? <AIQuestionnaire questions={questions} values={questionnaireAnswers} setAnswer={setQuestionAnswer} />
+                  : <div className="space-y-8">
                   {skinQuestions.map((item, index) => (
                     <section key={item.question}>
                       <h3 className="mb-5 text-[15px] font-medium leading-6">
@@ -644,7 +701,7 @@ export default function SkinTestModal() {
                         <span className="ml-1 text-red-600">*</span>
                       </h3>
 
-                      <div className="space-y-7">
+                      {item.options ? <div className="space-y-7">
                         {item.options.map((option) => (
                           <label
                             key={option}
@@ -663,10 +720,16 @@ export default function SkinTestModal() {
                             <span>{option}</span>
                           </label>
                         ))}
-                      </div>
+                      </div> : (
+                        <input type="text" aria-label={item.question} maxLength={500}
+                          className="w-full border border-[#E2D4C3] p-3 text-sm"
+                          placeholder="Ingredient names separated by commas, or None"
+                          value={answers[`1-${index}`] || ""}
+                          onChange={(event) => handleAnswer(index, event.target.value)} />
+                      )}
                     </section>
                   ))}
-                </div>
+                </div>}
               </>
             )}
 
@@ -710,126 +773,20 @@ export default function SkinTestModal() {
               </>
             )}
 
-            {step === 3 && (
+            {step === 4 && followUp && <>
+              <h2 className="mb-4 text-lg font-medium">Follow-up questions</h2>
+              <AIQuestionnaire questions={followUp.questions} values={followUpAnswers}
+                setAnswer={(key, value) => setFollowUpAnswers((previous) => ({ ...previous, [key]: value }))} />
+            </>}
+
+            {step === 3 && !consent && <FaceCaptureConsent additionalText={skinTexts?.consent} claudeAdvisorEnabled={aiAvailability?.claudeAdvisorEnabled} onAgree={() => { aiAnalyze.event("skin", "consent"); setAdvisorConsent(Boolean(aiAvailability?.claudeAdvisorEnabled)); setConsent(true); }} />}
+
+            {step === 3 && consent && (
               <>
-                <p className="mb-6 text-sm leading-7 max-[550px]:leading-5 text-[#806D5B]">
-                  Upload a clear face image or short video in natural light, with your face
-                  and hair visible. The AI analyzes selected video frames.
-                </p>
+                <SkinCapture settings={captureSettings} captures={captures} onChange={setCaptures} />
 
-                <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden border border-[#E2D4C3] bg-[#EAE0D0] sm:min-h-[320px]">
-                  {cameraOpen ? (
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="h-full max-h-[400px] w-full object-cover"
-                    />
-                  ) : photo ? (
-                    isVideoFile(photo.file) ? (
-                      <video
-                        src={photo.url}
-                        controls
-                        playsInline
-                        className="h-full max-h-[400px] w-full object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={photo.url}
-                        alt="Your portrait"
-                        className="h-full max-h-[400px] w-full object-contain"
-                      />
-                    )
-                  ) : (
-                    <div className="flex flex-col items-center text-center text-[#A58B70]">
-                      <Camera size={38} strokeWidth={1.8} />
-
-                      <h3 className="mt-2 font-serif text-3xl text-[#72543D]">
-                        Your portrait
-                      </h3>
-
-                      <p className="mt-1 text-sm">
-                        Take a photo or upload an image or video.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-5 flex flex-wrap justify-center gap-3">
-                  {cameraOpen ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={capturePhoto}
-                        className="flex items-center gap-2 border border-[#A58B70] px-5 py-3 text-sm transition hover:bg-[#F2EAE0]"
-                      >
-                        <Camera size={17} />
-                        Capture photo
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={stopCamera}
-                        className="border border-[#A58B70] px-5 py-3 text-sm transition hover:bg-[#F2EAE0]"
-                      >
-                        Cancel camera
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={startCamera}
-                        className="flex items-center gap-2 border border-[#A58B70] px-5 py-3 text-sm transition hover:bg-[#F2EAE0]"
-                      >
-                        <Camera size={17} />
-                        Use camera
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex items-center gap-2 border border-[#A58B70] px-5 py-3 text-sm transition hover:bg-[#F2EAE0]"
-                      >
-                        <Upload size={17} />
-                        Upload image or video
-                      </button>
-                    </>
-                  )}
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-m4v,video/x-msvideo,video/x-matroska,video/3gpp,.mov,.mp4,.webm,.m4v,.avi,.mkv,.3gp"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                  <p className="mt-2 text-center text-xs text-[#806D5B]">
-                    Images up to 10 MB · Videos up to 50 MB (AI samples the first 12 seconds)
-                  </p>
-                </div>
-
-                {photo && !cameraOpen && (
-                  <button
-                    type="button"
-                    onClick={removePhoto}
-                    className="mt-3 block w-full text-center text-xs underline underline-offset-4"
-                  >
-                    Remove photo
-                  </button>
-                )}
-
-                {cameraError && (
-                  <p className="mt-3 text-center text-sm text-red-700">
-                    {cameraError}
-                  </p>
-                )}
-
-                <p className="mt-6 text-xs leading-5 max-[550px]:leading-4 text-[#806D5B] ">
-                  Beige does not save the upload to your account. It is sent to the
-                  AI provider only when you request an AI feature.
-                </p>
+                {isLogin && <ScanSaveConsent saveResult={saveResult} setSaveResult={setSaveResult}
+                  savePhoto={savePhoto} setSavePhoto={setSavePhoto} photoDays={aiAvailability?.photoRetentionDays} />}
 
               </>
             )}
@@ -867,7 +824,7 @@ export default function SkinTestModal() {
             <button
               type="button"
               onClick={handleContinue}
-              disabled={loading}
+              disabled={loading || (step === 3 && !consent)}
               className={`bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330] flex items-center justify-center gap-2 ${loading ? "cursor-not-allowed opacity-70" : ""
                 }`}
             >

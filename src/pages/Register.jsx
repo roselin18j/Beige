@@ -1,3 +1,4 @@
+import GoogleSignIn from "../components/auth/GoogleSignIn";
 
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -273,6 +274,8 @@ export default function Register() {
             : "Create account"}
         </button>
       </form>
+
+      <div className="mt-4"><GoogleSignIn /></div>
 
       <p className="mt-8 text-center text-sm text-muted">
         Already have an account?{" "}

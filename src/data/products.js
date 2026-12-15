@@ -149,18 +149,40 @@ const normalizeImageUrl = (value) => {
   return `${env.api_base_url}/${url.replace(/^\/+/, "")}`;
 };
 
-export const normalizeProduct = (item) => {
+export const normalizeProductVariants = (item) => {
   const sizes = splitOptions(item.size);
   const shades = splitOptions(item.shade);
 
   const options = sizes.length ? sizes : shades.length ? shades : ["Default"];
 
-  // Base (selling) price. The offer discount is calculated from this,
-  // so do not use final_price / discount_price here (double discount).
-  const price = toNumber(item.sellingPrice || item.price);
+  const price = toNumber(item.sellingPrice || item.discount_price || item.final_price || item.price);
+  const realVariants = item.sellableVariants || [];
+  return realVariants.length ? realVariants.map((variant) => ({
+    id: variant.id,
+    label: variant.label,
+    color: variant.color,
+    shadeCode: variant.shadeCode,
+    swatchUrl: normalizeImageUrl(variant.swatchUrl),
+    price: variant.price == null ? price : toNumber(variant.price),
+    stock: Number(variant.stock) || 0,
+  })) : options.map((label, index) => ({
+    id: `${item._id || item.id}-${index}`,
+    label,
+    ...(shades.includes(label) && !sizes.length ? { color: item.shadeColor || "#A58B70" } : {}),
+    price,
+    stock: Number(item.quantity) || 0,
+  }));
+};
 
+export const normalizeProduct = (item) => {
+  const variants = normalizeProductVariants(item);
   return {
     id: String(item._id || item.id),
+    productType: item.productType,
+    slug: item.slug || "",
+    sku: item.sku || "",
+    metaTitle: item.metaTitle || "",
+    metaDescription: item.metaDescription || "",
     categoryId: item.categoryId,
     name: item.productname || item.name || "Unnamed product",
     category: item.subCategory || item.category || "Beauty",
@@ -176,6 +198,14 @@ export const normalizeProduct = (item) => {
     ),
 
     description: item.description || "",
+    howToUse: item.howToUse || "",
+    ingredientList: item.ingredientList || [],
+    skinTypes: item.skinTypes || [],
+    concerns: item.concerns || [],
+    looks: item.looks || [],
+    averageRating: Number(item.averageRating) || 0,
+    reviewCount: Number(item.reviewCount) || 0,
+    price: Math.min(...variants.map((variant) => variant.price)),
 
     // ---- Offer fields from GET /user/products ----
     offer: item.offer === "yes",
@@ -188,15 +218,7 @@ export const normalizeProduct = (item) => {
     minItems: Number(item.minItems) || 1,
     offerValidTo: item.offerValidTo || "",
 
-    variants: options.map((label, index) => ({
-      id: String(item._id || item.id) + "-" + index,
-      label,
-      ...(shades.includes(label)
-        ? { color: item.shadeColor || "#A58B70" }
-        : {}),
-      price,
-      stock: Number(item.quantity) || 0,
-    })),
+    variants,
   };
 };
 
@@ -209,7 +231,7 @@ export const getallProduct = async () => {
     return products.map(normalizeProduct);
   } catch (error) {
     console.error("Product API error:", error);
-    return [];
+    throw error;
   }
 };
 

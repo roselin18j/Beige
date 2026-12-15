@@ -1,7 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import ProductCard from "./ProductCard.jsx";
+import { money } from "../data/products";
 import { useAppContext } from "../context/AppContext.jsx";
+
+const tagFilters = [
+  { key: "skinTypes", label: "Skin type" },
+  { key: "concerns", label: "Concern" },
+  { key: "looks", label: "Look" },
+];
+const defaultFilters = { skinTypes: "", concerns: "", looks: "", maxPrice: "", rating: "" };
+const displayTag = (value) => value.toLowerCase().replace(/[_-]/g, " ");
 
 export default function Shop({ section = {} }) {
   const {
@@ -9,10 +18,21 @@ export default function Shop({ section = {} }) {
     setCategory: onCategory,
     search,
     setSearch: onSearch,
-    visibleProducts: products,
+    visibleProducts,
+    products: allProducts,
     categories,
     wishlist,
   } = useAppContext();
+  const [filters, setFilters] = useState(defaultFilters);
+  const products = visibleProducts.filter((product) =>
+    tagFilters.every(({ key }) => !filters[key] || product[key].includes(filters[key])) &&
+    (!filters.maxPrice || product.price <= Number(filters.maxPrice)) &&
+    (!filters.rating || product.averageRating >= Number(filters.rating))
+  );
+  const updateFilter = (event) => {
+    const { name, value } = event.target;
+    setFilters((current) => ({ ...current, [name]: value }));
+  };
   const tabsRef = useRef(null);
   const columns = Math.min(Math.max(Number(section.settings?.columns) || 4, 2), 6);
   const gridColumns = columns === 2 ? "grid-cols-2" : columns === 3 ? "grid-cols-2 lg:grid-cols-3" : columns === 5 ? "grid-cols-2 lg:grid-cols-5" : columns === 6 ? "grid-cols-2 lg:grid-cols-6" : "grid-cols-2 lg:grid-cols-4";
@@ -88,6 +108,37 @@ export default function Shop({ section = {} }) {
           />
         </label>
       </div>
+
+      <details className="mb-6 border border-line bg-white p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Filter products</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {tagFilters.map(({ key, label }) => {
+            const options = [...new Set(allProducts.flatMap((product) => product[key]))].sort();
+            return (
+              <label key={key}>
+                {label}
+                <select name={key} value={filters[key]} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
+                  <option value="">Any</option>
+                  {options.map((tag) => <option key={tag} value={tag}>{displayTag(tag)}</option>)}
+                </select>
+              </label>
+            );
+          })}
+          <label>Maximum price (₹)
+            <select name="maxPrice" value={filters.maxPrice} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
+              <option value="">Any price</option>
+              {[500, 1000, 1500, 2000].map((amount) => <option key={amount} value={amount}>{money(amount)}</option>)}
+            </select>
+          </label>
+          <label>Minimum rating
+            <select name="rating" value={filters.rating} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
+              <option value="">Any rating</option>
+              {[3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}
+            </select>
+          </label>
+        </div>
+        <button type="button" onClick={() => setFilters(defaultFilters)} className="mt-3 underline">Clear filters</button>
+      </details>
 
       <div className={`grid ${gridColumns} gap-x-5 gap-y-7 max-sm:gap-x-3 max-sm:gap-y-5`}>
         {products.length > 0 ? (

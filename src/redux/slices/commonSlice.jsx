@@ -80,7 +80,7 @@ export const returnOrder = createAsyncThunk(
             return await commonApi.returnOrder(payload);
         } catch (err) {
             return rejectWithValue(rejectError(err, "Failed to fetch past orders."));
-        }
+        } 
     }
 );
 

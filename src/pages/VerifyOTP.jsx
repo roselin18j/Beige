@@ -120,7 +120,6 @@ export default function VerifyOTP() {
       }
 
       const response = await dispatch(verifyLoginOtp(payload)).unwrap();
-      console.log('response', response)
 
       toast.success(response?.message || "OTP verified successfully");
 
@@ -131,7 +130,6 @@ export default function VerifyOTP() {
         navigate("/");
       } else if (type === "login") {
         localStorage.setItem("token", response.token);
-        console.log('restoken----------------------', response.token)
         navigate("/");
       }
 
@@ -146,15 +144,13 @@ export default function VerifyOTP() {
 
   const handleResend = async () => {
 
-    console.log('enter handleResend page ')
 
     if (timer > 0 || resending) return;
 
     setResending(true);
 
     try {
-      const response = await dispatch(sendLoginOtp({ email })).unwrap();
-      console.log('response', response)
+      const response = await dispatch(sendLoginOtp({ email, type })).unwrap();
       setOtp(["", "", "", "", "", ""]);
       setTimer(30);
       inputRefs.current[0]?.focus();

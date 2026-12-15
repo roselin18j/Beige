@@ -2,6 +2,8 @@ import ApiRequest from "../utils/makeRequest";
 import { env } from "../utils/env";
 
 export const commonApi = {
+  storeCredit: () => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/v1/store-credit`),
+  checkoutSettings: (pincode) => ApiRequest.get(`${env.api_base_url}${env.user_end_point}/api/checkout-settings`, { pincode }),
 
   marketingRewards: async () => ApiRequest.get(
     `${env.api_base_url}${env.user_end_point}/api/marketing/rewards`,
@@ -26,6 +28,10 @@ export const commonApi = {
       `${env.api_base_url}${env.user_end_point}/products`,
     );
   },
+
+  productVariants: (productId) => ApiRequest.get(
+    `${env.api_base_url}${env.user_end_point}/products/${encodeURIComponent(productId)}/variants`,
+  ),
 
   productReviews: async (productId) => {
     return ApiRequest.get(
@@ -70,6 +76,9 @@ export const commonApi = {
     );
   },
 
+
+  cancelOrder: (id, reason) => ApiRequest.post(
+    `${env.api_base_url}${env.user_end_point}/api/v1/orders/${encodeURIComponent(id)}/cancel`, { reason }),
 
   pastOrders: async (payload) => {
     return ApiRequest.post(
@@ -134,11 +143,14 @@ export const commonApi = {
   },
 
 
-  returnOrder :  async (payload) => {
-    return ApiRequest.post(
-      `${env.api_base_url}${env.user_end_point}/return-Orders`,
-      payload
-    );
+  // With photos the request is multipart: a "data" JSON field plus up to 3 "photos".
+  returnOrder :  async ({ photos = [], ...payload }) => {
+    const url = `${env.api_base_url}${env.user_end_point}/return-Orders`;
+    if (!photos.length) return ApiRequest.post(url, payload);
+    const form = new FormData();
+    form.append("data", JSON.stringify(payload));
+    photos.forEach((photo) => form.append("photos", photo));
+    return ApiRequest.postFormData(url, form);
   },
 
   getProductPrice:  async (payload) => {

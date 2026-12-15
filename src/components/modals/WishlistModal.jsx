@@ -1,6 +1,9 @@
+import { commonApi } from "../../api/common";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import PrivacyRequest from "./PrivacyRequest";
+import AnalysisHistory from "./AnalysisHistory";
 import { money } from "../../data/products.js";
 
 
@@ -38,7 +41,6 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   selectAuthUser,
   selectIsLogin,
-  resetAuth,
 } from "../../redux/slices/authSlices.jsx";
 
 import { useAppContext } from "../../context/AppContext.jsx";
@@ -59,6 +61,7 @@ const initialReturnForm = {
   productIndex: "",
   detailIndex: "",
   productId: "",
+  variantId: "",
   productName: "",
   size: "",
   shade: "",
@@ -66,7 +69,12 @@ const initialReturnForm = {
   quantity: 1,
   reason: "",
   description: "",
+  unopened: false,
+  photos: [],
 };
+
+// Returns for these reasons need no "unopened" confirmation (matches the server).
+const FAULT_REASONS = ["DAMAGED_PRODUCT", "WRONG_PRODUCT", "DEFECTIVE_PRODUCT", "QUALITY_ISSUE", "MISSING_ITEMS"];
 
 
 const formatDate = (date) => {
@@ -117,7 +125,9 @@ export default function WishlistModal({
 
   const [activeTab, setActiveTab] = useState(initialTab);
 
-  const [fullName, setFullName] = useState(user?.name || "");
+  const [firstName, setFirstName] = useState(user?.username || user?.name || "");
+  const [lastName, setLastName] = useState(user?.lastname || "");
+  const [address, setAddress] = useState(user?.default_address || "");
   const [mobile, setMobile] = useState(user?.mobile || "");
 
   const [loading, setLoading] = useState(false);
@@ -138,6 +148,8 @@ export default function WishlistModal({
   const [deliveryError, setDeliveryError] = useState("");
 
   const [selectedOrderId, setSelectedOrderId] = useState("");
+  const [confirmCancelId, setConfirmCancelId] = useState("");
+  const [cancellingId, setCancellingId] = useState("");
 
 
 
@@ -166,7 +178,12 @@ export default function WishlistModal({
         return;
       }
 
-      const selectedVariant = product.variants?.[0];
+      const availableVariants = (product.variants || []).filter((variant) => variant.stock > 0);
+      if (availableVariants.length > 1) {
+        onView(product.id);
+        return;
+      }
+      const [selectedVariant] = availableVariants;
 
       if (!selectedVariant?.id) {
         toast.error("Product variant not available");
@@ -237,6 +254,23 @@ export default function WishlistModal({
 
 
 
+  // Customers may cancel before the order is packed; the server re-checks this and the store policy.
+  const canCancel = (order) => ["PENDING", "CONFIRMED", "PROCESSING"].includes(order.orderStatus);
+
+  const handleCancel = async (order) => {
+    setCancellingId(order._id);
+    try {
+      const result = await commonApi.cancelOrder(order._id);
+      toast.success(result?.message || "Your order is cancelled.");
+      setConfirmCancelId("");
+      PastOrders();
+    } catch (error) {
+      toast.error(error?.message || "Unable to cancel the order.");
+    } finally {
+      setCancellingId("");
+    }
+  };
+
   const handleViewDetails = async (orderId) => {
     try {
       setSelectedOrderId(orderId);
@@ -289,6 +323,7 @@ export default function WishlistModal({
               detailIndex,
 
               productId,
+              variantId: product.variantId || "",
 
               productName:
                 product.productname || "Product",
@@ -393,6 +428,7 @@ export default function WishlistModal({
       items: [
         {
           productId: returnForm.productId,
+          variantId: returnForm.variantId,
           productName: returnForm.productName,
           quantity,
           size: returnForm.size,
@@ -401,6 +437,8 @@ export default function WishlistModal({
       ],
       reason: returnForm.reason,
       description: returnForm.description.trim(),
+      unopened: returnForm.unopened,
+      photos: returnForm.photos,
     };
 
 
@@ -409,6 +447,7 @@ export default function WishlistModal({
       setReturnLoading(true);
       const token = localStorage.getItem("token");
       const response = await dispatch(returnOrder(payload)).unwrap();
+      toast.success(response?.message || "Return request submitted.");
 
       setShowReturnModal(false);
       setSelectedReturnOrder(null);
@@ -515,7 +554,6 @@ export default function WishlistModal({
 
 
 
-  const email = user?.email || "";
 
 
   const handleProfileSubmit = async (e) => {
@@ -524,13 +562,13 @@ export default function WishlistModal({
     setError("");
     setSuccess("");
 
-    if (!fullName.trim()) {
+    if (!firstName.trim()) {
       setError("Please enter your full name.");
       return;
     }
 
-    if (!/^[6-9]\d{9}$/.test(mobile)) {
-      setError("Please enter a valid 10-digit mobile number.");
+    if (mobile && !/^\d{6,15}$/.test(mobile)) {
+      setError("Please enter a valid mobile number.");
       return;
     }
 
@@ -538,8 +576,10 @@ export default function WishlistModal({
       setLoading(true);
 
       await onUpdateProfile?.({
-        name: fullName.trim(),
-        mobile,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phoneNumber: mobile,
+        address: address.trim(),
       });
 
       setSuccess(
@@ -555,17 +595,6 @@ export default function WishlistModal({
       setLoading(false);
     }
   };
-
-
-
-  const handleLogout = () => {
-    dispatch(resetAuth());
-
-    onLogout?.();
-
-    navigate("/login");
-  };
-
 
 
 
@@ -639,6 +668,7 @@ export default function WishlistModal({
             { id: "accountModal", label: "Profile" },
             { id: "pastOrderModal", label: "Past orders" },
             { id: "wishlistModal", label: "Wishlist" },
+            ...(isLogin ? [{ id: "analyses", label: "Saved assessments" }] : []),
           ].map((tab) => (
 
             <button
@@ -673,6 +703,8 @@ export default function WishlistModal({
 
 
 
+        {activeTab === "analyses" && isLogin && <AnalysisHistory />}
+
         {activeTab === "accountModal" && (
 
           <div className="py-4">
@@ -690,91 +722,45 @@ export default function WishlistModal({
             </div>
 
 
-            {userData?.username || userData?.email ? (
-
-              <div className="border border-[#E7DCCF] bg-white p-5">
-
-                <div className="mb-5 flex items-center gap-4">
-
-                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F2EAE0] text-xl font-medium uppercase text-[#72543D]">
-                    {(userData?.name || "U").charAt(0)}
-                  </div>
-
-                  <div>
-
-                    <h4 className="text-base font-medium text-[#3F352D]">
-                      {`${userData?.name || ""} ${userData?.lastname || ""}`.trim()}
-                    </h4>
-
-                    <p className="mt-1 text-xs text-[#8B7967]">
-                      Beige Member
-                    </p>
-
-                  </div>
-
-                </div>
-
-
-                <div className="space-y-4 border-t border-[#E7DCCF] pt-5">
-
-                  <div>
-
-                    <p className="text-xs uppercase tracking-wider text-[#9A8775]">
-                      Full Name
-                    </p>
-
-                    <p className="mt-1 text-sm text-[#3F352D]">
-                      {`${userData?.name || ""} ${userData?.lastname || ""}`.trim() || "Not available"}
-                    </p>
-
-                  </div>
-
-
-                  <div>
-
-                    <p className="text-xs uppercase tracking-wider text-[#9A8775]">
-                      Email Address
-                    </p>
-
-                    <p className="mt-1 break-all text-sm text-[#3F352D]">
-                      {userData?.email || "Not available"}
-                    </p>
-
-                  </div>
-
-                </div>
-
-              </div>
-
+            {isLogin ? (
+              <>
+                <form className="space-y-4 border border-[#E7DCCF] bg-white p-5" onSubmit={handleProfileSubmit}>
+                  {[
+                    { label: "First name", value: firstName, setValue: setFirstName, required: true, maxLength: 120 },
+                    { label: "Last name", value: lastName, setValue: setLastName, maxLength: 120 },
+                    { label: "Mobile number", value: mobile, setValue: setMobile, type: "tel", maxLength: 15 },
+                    { label: "Default delivery address", value: address, setValue: setAddress, maxLength: 500 },
+                  ].map(({ label, value, setValue, ...inputProps }) => (
+                    <label key={label} className="block text-sm">
+                      {label}
+                      <input
+                        className="mt-1 w-full border border-[#DFD2C2] p-2"
+                        value={value}
+                        onChange={(event) => setValue(event.target.value)}
+                        {...inputProps}
+                      />
+                    </label>
+                  ))}
+                  {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+                  {success && <p role="status" className="text-sm text-green-800">{success}</p>}
+                  <button type="submit" disabled={loading} className="bg-[#72543D] px-4 py-2 text-sm text-white">
+                    {loading ? "Saving…" : "Save profile"}
+                  </button>
+                </form>
+                <PrivacyRequest />
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="mt-6 w-full border border-[#72543D] py-3 text-sm text-[#72543D]"
+                >
+                  Sign out
+                </button>
+              </>
             ) : (
-
-              <div className="border border-[#E7DCCF] bg-white px-5 py-10 text-center">
-
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F2EAE0] text-xl text-[#72543D]">
-                  <span>U</span>
-                </div>
-
-                <h4 className="mt-4 text-base font-medium text-[#3F352D]">
-                  Profile Not Available
-                </h4>
-
-                <p className="mt-2 text-sm text-[#8B7967]">
-                  Your profile details are not available. Please complete your profile.
-                </p>
-
-              </div>
-
+              <button type="button" onClick={() => navigate("/login")} className="underline">
+                Sign in to manage your account
+              </button>
             )}
-
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-6 flex w-full items-center justify-center gap-2 border border-[#72543D] py-4 text-xs tracking-widest text-[#72543D] transition hover:bg-[#72543D] hover:text-white"
-            >
-              LOGOUT
-            </button>
-
           </div>
 
         )}
@@ -1059,6 +1045,22 @@ export default function WishlistModal({
                           View details
                         </button>
 
+
+                        {canCancel(order) && (confirmCancelId === order._id ? (
+                          <span className="flex items-center gap-2 text-xs text-[#72543D]">
+                            Cancel this order?
+                            <button type="button" disabled={cancellingId === order._id} onClick={() => handleCancel(order)}
+                              className="border border-[#A65D45] bg-[#A65D45] px-3 py-1.5 text-white disabled:opacity-60">
+                              {cancellingId === order._id ? "Cancelling…" : "Yes, cancel"}
+                            </button>
+                            <button type="button" onClick={() => setConfirmCancelId("")} className="underline">Keep order</button>
+                          </span>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmCancelId(order._id)}
+                            className="border border-[#A65D45] px-3 py-1.5 text-xs text-[#A65D45] transition hover:bg-[#A65D45] hover:text-white">
+                            Cancel order
+                          </button>
+                        ))}
 
                         {/* RETURN BUTTON */}
 
@@ -1558,6 +1560,7 @@ export default function WishlistModal({
                       productIndex,
                       detailIndex,
                       productId: selectedItem.productId,
+                      variantId: selectedItem.variantId,
                       productName: selectedItem.productName,
                       size: selectedItem.size,
                       shade: selectedItem.shade,
@@ -1720,6 +1723,29 @@ export default function WishlistModal({
                   {returnForm.description.length}/1000
                 </p>
 
+              </div>
+
+              {returnForm.reason && !FAULT_REASONS.includes(returnForm.reason) && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={returnForm.unopened}
+                    onChange={(e) => setReturnForm((prev) => ({ ...prev, unopened: e.target.checked }))} />
+                  <span>The product is unopened and its seal is intact. Opened products can be returned only if they are damaged, defective or wrong.</span>
+                </label>
+              )}
+
+              <div>
+                <label htmlFor="return-photos" className="mb-2 block text-sm font-medium">
+                  Photos (optional, up to 3)
+                </label>
+                <input id="return-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple
+                  onChange={(e) => {
+                    const files = [...(e.target.files || [])];
+                    if (files.length > 3) toast.error("Attach up to 3 photos.");
+                    if (files.some(({ size }) => size > 8 * 1024 * 1024)) toast.error("Each photo must be 8 MB or smaller.");
+                    setReturnForm((prev) => ({ ...prev, photos: files.slice(0, 3).filter(({ size }) => size <= 8 * 1024 * 1024) }));
+                  }}
+                  className="block w-full text-sm" />
+                <p className="mt-1 text-xs text-[#9A8775]">Photos of damage or the wrong item help us approve your return faster.</p>
               </div>
 
 

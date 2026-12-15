@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { money } from "../../data/products.js";
+import { money, normalizeProductVariants } from "../../data/products.js";
 import { ShoppingBag, X, Minus, Plus, Star } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -8,8 +8,9 @@ import { toast } from "sonner";
 import { cartList, getProductPrice } from "../../redux/slices/commonSlice.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 import { commonApi } from "../../api/common.js";
+import VariantSwatch from "../VariantSwatch.jsx";
 
-export default function ProductModal({ productId }) {
+export default function ProductModal({ productId, scanId }) {
   const {
     products,
     GetBagCount: onBagCountChange,
@@ -27,7 +28,13 @@ export default function ProductModal({ productId }) {
   const rawProductId = product ? product._id || String(product.id).split("-")[0] : "";
 
   const [quantity, setQuantity] = useState(1);
-  const [selectedVariant, setSelectedVariant] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [variantData, setVariantData] = useState(null);
+  const [variantRetry, setVariantRetry] = useState(0);
+  const currentVariants = variantData?.productId === rawProductId ? variantData : null;
+  const variants = currentVariants?.variants || product?.variants || [];
+  const selectedVariant = variants.find(({ id, stock }) => selectedId === id && stock > 0)
+    || variants.find(({ stock }) => stock > 0) || variants.find(({ id }) => selectedId === id) || variants[0];
   const [priceInfo, setPriceInfo] = useState(null); // response.data from getProductPrice
   const [reviews, setReviews] = useState([]);
   const [averageRating, setAverageRating] = useState(0);
@@ -43,19 +50,48 @@ export default function ProductModal({ productId }) {
   const dispatch = useDispatch();
 
   useEffect(() => {
-    if (product) {
-      setSelectedVariant(product.variants?.[0] || null);
-      setQuantity(1);
-      setPriceInfo(null);
-    }
-  }, [product, productId]);
+    setSelectedId(null);
+    setQuantity(1);
+    setPriceInfo(null);
+  }, [productId]);
 
-  // Price and offer from the server; refetch when the quantity changes
+  const productType = product?.productType;
   useEffect(() => {
-    if (!productId) return undefined;
+    if (!rawProductId || productType !== "BEAUTY") return undefined;
+    let active = true;
+    let revision = 0;
+    function refreshVariants() {
+      const request = ++revision;
+      setVariantData((current) => ({
+        productId: rawProductId, variants: current?.productId === rawProductId ? current.variants : undefined,
+        loading: true,
+      }));
+      commonApi.productVariants(rawProductId).then(({ product }) => {
+        if (active && request === revision) {
+          setVariantData({ productId: rawProductId, variants: normalizeProductVariants(product) });
+        }
+      }).catch((error) => {
+        if (active && request === revision) {
+          setVariantData((current) => ({ ...current, loading: false, error: error?.message || "Unable to refresh shades." }));
+        }
+      });
+    }
+    refreshVariants();
+    window.addEventListener("focus", refreshVariants);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshVariants);
+    };
+  }, [productType, rawProductId, variantRetry]);
+
+  const variantId = selectedVariant?.id;
+  const checkingVariants = productType === "BEAUTY" && (!currentVariants || currentVariants.loading);
+
+  useEffect(() => {
+    if (!productId || variantId === undefined) return undefined;
     let cancelled = false;
 
-    dispatch(getProductPrice({ productId, quantity }))
+    dispatch(getProductPrice({ productId: rawProductId, variantid: variantId, quantity }))
       .unwrap()
       .then((res) => {
         if (!cancelled) setPriceInfo(res?.data || null);
@@ -70,7 +106,7 @@ export default function ProductModal({ productId }) {
     return () => {
       cancelled = true;
     };
-  }, [dispatch, productId, quantity]);
+  }, [dispatch, productId, rawProductId, quantity, variantId, currentVariants?.variants]);
 
   useEffect(() => {
     const id = product?._id || product?.id;
@@ -104,7 +140,7 @@ export default function ProductModal({ productId }) {
   const serverPrice =
     priceInfo &&
       String(priceInfo.productId) === String(rawProductId) &&
-      Number(priceInfo.quantity) === quantity
+      priceInfo.variantId === selectedVariant.id && Number(priceInfo.quantity) === quantity
       ? priceInfo
       : null;
 
@@ -137,6 +173,7 @@ export default function ProductModal({ productId }) {
         userid: userData.id,
         productid: rawProductId,
         variantid: selectedVariant.id,
+        scanId,
         quantity,
         type: "post",
       };
@@ -217,26 +254,35 @@ export default function ProductModal({ productId }) {
               <p className="mb-3 text-xs text-muted">Select size / shade</p>
 
               <div className="flex flex-wrap gap-2">
-                {product.variants.map((variant) => (
+                {variants.map((variant) => (
                   <button
                     key={variant.id}
                     type="button"
-                    onClick={() => setSelectedVariant(variant)}
+                    disabled={variant.stock <= 0}
+                    aria-pressed={selectedVariant.id === variant.id}
+                    onClick={() => {
+                      setSelectedId(variant.id);
+                      setQuantity(1);
+                    }}
                     className={`flex items-center gap-2 border px-4 py-2 text-xs transition ${selectedVariant.id === variant.id
                         ? "border-mocha bg-mocha text-white"
                         : "border-line text-ink hover:border-mocha"
-                      }`}
+                      } ${variant.stock <= 0 ? "cursor-not-allowed opacity-40" : ""}`}
                   >
-                    {variant.color && (
-                      <span
-                        className="size-3 rounded-full border border-black/10"
-                        style={{ backgroundColor: variant.color }}
-                      />
-                    )}
-                    {variant.label}
+                    {(variant.color || variant.swatchUrl) && <VariantSwatch color={variant.color} image={variant.swatchUrl} className="size-5" />}
+                    {variant.label}{variant.shadeCode && ` · ${variant.shadeCode}`}
                   </button>
                 ))}
               </div>
+              {selectedVariant.shadeCode && selectedVariant.color && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                <VariantSwatch color={selectedVariant.color} />
+                {selectedVariant.color}
+              </p>}
+              {checkingVariants && <p className="mt-2 text-xs text-muted" role="status">Checking shades…</p>}
+              {currentVariants?.error && <p className="mt-2 text-xs" role="alert">
+                {currentVariants.error}{" "}
+                <button type="button" className="underline" onClick={() => setVariantRetry((attempt) => attempt + 1)}>Retry</button>
+              </p>}
             </div>
 
             {/* Price: offer price from the server when an offer applies */}
@@ -278,10 +324,19 @@ export default function ProductModal({ productId }) {
 
             <div className="my-6 h-px bg-line" />
 
-            <p className="text-sm leading-7 text-muted">
-              Discover your everyday beauty essential, thoughtfully selected
-              for your daily routine.
-            </p>
+            {product.description && <p className="text-sm leading-7 text-muted">{product.description}</p>}
+            {product.howToUse && (
+              <details className="mt-3 text-sm text-muted">
+                <summary className="cursor-pointer font-medium text-ink">How to use</summary>
+                <p className="mt-2 leading-6">{product.howToUse}</p>
+              </details>
+            )}
+            {product.ingredientList.length > 0 && (
+              <details className="mt-3 text-sm text-muted">
+                <summary className="cursor-pointer font-medium text-ink">Ingredients</summary>
+                <p className="mt-2 leading-6">{product.ingredientList.join(", ")}</p>
+              </details>
+            )}
 
             <div className="mt-6 flex items-center justify-between">
               <span className="text-sm text-ink">Quantity</span>
@@ -300,6 +355,7 @@ export default function ProductModal({ productId }) {
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
+                  disabled={quantity >= (serverPrice?.stock ?? selectedVariant.stock)}
                   aria-label="Increase quantity"
                 >
                   <Plus size={15} />
@@ -310,10 +366,11 @@ export default function ProductModal({ productId }) {
             <button
               type="button"
               onClick={handleAddToBag}
+              disabled={checkingVariants || (serverPrice ? !serverPrice.available : selectedVariant.stock === 0)}
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-mocha px-6 py-4 text-sm font-medium text-white transition hover:bg-ink"
             >
               <ShoppingBag size={17} />
-              Add {quantity} to bag · {money(lineTotal)}
+              {(serverPrice ? !serverPrice.available : selectedVariant.stock === 0) ? "Out of stock" : `Add ${quantity} to bag · ${money(lineTotal)}`}
             </button>
           </div>
         </div>

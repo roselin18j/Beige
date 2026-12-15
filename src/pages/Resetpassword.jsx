@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 
 import AuthLayout from "../components/auth/AuthLayout";
-import { resetPassword } from "../redux/slices/authSlices";
+import { resetAuth, resetPassword } from "../redux/slices/authSlices";
 
 const SPECIAL_CHAR_REGEX = /[!@#$%^&*(),.?":{}|<>]/;
 
@@ -18,7 +18,8 @@ export default function ResetPassword() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const { token: pathToken } = useParams();
+  const token = searchParams.get("token") || pathToken;
 
   const formik = useFormik({
     initialValues: {
@@ -52,6 +53,7 @@ export default function ResetPassword() {
 
         toast.success(res?.message || "Password updated. Please sign in.");
 
+        dispatch(resetAuth());
         navigate("/login", { replace: true });
       } catch (error) {
         toast.error(

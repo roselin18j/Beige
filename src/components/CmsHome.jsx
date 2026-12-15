@@ -95,7 +95,7 @@ function BlogPreview({ section }) {
 export default function CmsHome() {
   const [sections, setSections] = useState(defaultSections);
   const [banners, setBanners] = useState([]);
-  const { open } = useAppContext();
+  const { open, aiAvailability } = useAppContext();
   const loadContent = useCallback(async () => {
     const [homeResult, bannerResult] = await Promise.allSettled([cmsApi.home(), cmsApi.banners()]);
     if (homeResult.status === "fulfilled" && Array.isArray(homeResult.value?.sections)) {
@@ -111,7 +111,10 @@ export default function CmsHome() {
   }, [loadContent]);
   return <>
     <main>
-      {sections.map((section) => <Fragment key={section.sectionKey}>
+      {sections.filter(({ sectionKey }) => (
+        (sectionKey !== "SKINAI_PROMO" || aiAvailability?.skinEnabled) &&
+        (sectionKey !== "LOOKAI_PROMO" || aiAvailability?.lookEnabled)
+      )).map((section) => <Fragment key={section.sectionKey}>
         {section.sectionKey === "HERO_BANNER" ? <Hero section={section} /> : <ContentSection section={section} onOpen={open} />}
         {section.sectionKey === "HERO_BANNER" && <><ServiceStrip /><CmsBannerCarousel banners={banners} /></>}
       </Fragment>)}
