@@ -247,7 +247,7 @@ export default function App() {
   }, [productRef, products]);
 
 
-  const addToCart = (productId, variantId, quantity = 1) => {
+  const addToCart = (productId, variantId, quantity = 1, variantSnapshot) => {
 
     if (
       typeof productId === "object" ||
@@ -265,9 +265,11 @@ export default function App() {
       (item) => String(item.id) === normalizedProductId
     );
 
+    // ProductModal refreshes the authoritative variant list separately. Its IDs
+    // can differ from the older/synthetic variants in the product-list cache.
     const variant = product?.variants?.find(
       (item) => String(item.id) === normalizedVariantId
-    );
+    ) || (String(variantSnapshot?.id) === normalizedVariantId ? variantSnapshot : null);
 
     if (!product || !variant || quantity < 1) {
       console.error("Invalid product or variant:", {
