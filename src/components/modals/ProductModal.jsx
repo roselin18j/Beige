@@ -19,8 +19,8 @@ export default function ProductModal({ productId, scanId }) {
     open,
   } = useAppContext();
 
-  const onAdd = (id, variantId, quantity) => {
-    const success = addToCart(id, variantId, quantity);
+  const onAdd = (id, variantId, quantity, variantSnapshot) => {
+    const success = addToCart(id, variantId, quantity, variantSnapshot);
     if (success) open("cart");
   };
 
@@ -51,6 +51,12 @@ export default function ProductModal({ productId, scanId }) {
 
   useEffect(() => {
     setSelectedId(null);
+    try {
+      const savedVariant = sessionStorage.getItem(`beige:selected-variant:${productId}`);
+      if (savedVariant) setSelectedId(savedVariant);
+    } catch {
+      // Storage can be unavailable in private browsing; selection still works in memory.
+    }
     setQuantity(1);
     setPriceInfo(null);
   }, [productId]);
@@ -182,7 +188,7 @@ export default function ProductModal({ productId, scanId }) {
 
       onBagCountChange?.();
 
-      onAdd(product.id, selectedVariant.id, quantity);
+      onAdd(product.id, selectedVariant.id, quantity, selectedVariant);
     } catch (error) {
       console.log("error", error);
       toast.error(error?.message || "Unable to add product to bag");
@@ -262,6 +268,11 @@ export default function ProductModal({ productId, scanId }) {
                     aria-pressed={selectedVariant.id === variant.id}
                     onClick={() => {
                       setSelectedId(variant.id);
+                      try {
+                        sessionStorage.setItem(`beige:selected-variant:${productId}`, variant.id);
+                      } catch {
+                        // Keep the selection for this view even when storage is unavailable.
+                      }
                       setQuantity(1);
                     }}
                     className={`flex items-center gap-2 border px-4 py-2 text-xs transition ${selectedVariant.id === variant.id
@@ -277,6 +288,11 @@ export default function ProductModal({ productId, scanId }) {
               {selectedVariant.shadeCode && selectedVariant.color && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                 <VariantSwatch color={selectedVariant.color} />
                 {selectedVariant.color}
+              </p>}
+              {(selectedVariant.sku || Number.isFinite(Number(selectedVariant.stock))) && <p className="mt-2 text-xs text-muted">
+                {selectedVariant.sku && <span>SKU: {selectedVariant.sku}</span>}
+                {selectedVariant.sku && " · "}
+                {selectedVariant.stock > 0 ? `${selectedVariant.stock} available` : "Out of stock"}
               </p>}
               {checkingVariants && <p className="mt-2 text-xs text-muted" role="status">Checking shades…</p>}
               {currentVariants?.error && <p className="mt-2 text-xs" role="alert">

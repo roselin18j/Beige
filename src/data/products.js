@@ -160,6 +160,7 @@ export const normalizeProductVariants = (item) => {
   return realVariants.length ? realVariants.map((variant) => ({
     id: variant.id,
     label: variant.label,
+    sku: variant.sku || "",
     color: variant.color,
     shadeCode: variant.shadeCode,
     swatchUrl: normalizeImageUrl(variant.swatchUrl),
