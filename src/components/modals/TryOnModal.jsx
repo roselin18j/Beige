@@ -5,7 +5,10 @@ import { defaultSkinCapture, getUploadFrame } from "./SkinCapture";
 import LookMatchedKit from "./LookMatchedKit";
 import LookRecipes from "./LookRecipes";
 import { aiAnalyze } from "../../api/Aianalyze";
-import AIQuestionnaire, { applicableQuestions, missingRequired } from "./AIQuestionnaire";
+import AIQuestionnaire, {
+  applicableQuestions,
+  missingRequired,
+} from "./AIQuestionnaire";
 import FaceCaptureConsent from "./FaceCaptureConsent";
 import { selectIsLogin } from "../../redux/slices/authSlices.jsx";
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +19,6 @@ import { isVideoFile, validateMediaFile } from "../../utils/mediaUpload.js";
 import { useAppContext } from "../../context/AppContext.jsx";
 import { useDispatch, useSelector } from "react-redux";
 import { makeupBaseAnalyze } from "../../redux/slices/aiSlice.jsx";
-
 
 const lipColours = [
   { id: "none", name: "No lipstick", color: null },
@@ -35,11 +37,7 @@ const foundationShades = [
   { id: "espresso", name: "Espresso", color: "#6B4430" },
 ];
 
-
-export default function TryOnModal({
-  onGenerate,
-  aiAvailable = true,
-}) {
+export default function TryOnModal({ onGenerate, aiAvailable = true }) {
   const { close: onClose, GetBagCount } = useAppContext();
   const inputRef = useRef(null);
   const videoRef = useRef(null);
@@ -78,9 +76,14 @@ export default function TryOnModal({
   const [undertone, setUndertone] = useState("");
   const hasReference = Boolean(monk && undertone);
   const [questionnaireAnswers, setQuestionnaireAnswers] = useState({});
-  const setQuestionAnswer = (key, value) => setQuestionnaireAnswers((previous) => ({ ...previous, [key]: value }));
-  const selectedRecipe = recipes.find((recipe) => `recipe:${recipe.slug}` === look);
-  const selectedCategory = lookCategories.find(({ key }) => `category:${key}` === look);
+  const setQuestionAnswer = (key, value) =>
+    setQuestionnaireAnswers((previous) => ({ ...previous, [key]: value }));
+  const selectedRecipe = recipes.find(
+    (recipe) => `recipe:${recipe.slug}` === look,
+  );
+  const selectedCategory = lookCategories.find(
+    ({ key }) => `category:${key}` === look,
+  );
   const category = selectedRecipe?.category || selectedCategory?.key;
   const questions = applicableQuestions(bank, questionnaireAnswers, category);
 
@@ -90,37 +93,64 @@ export default function TryOnModal({
   const dispatch = useDispatch();
 
   // LOG-20: count each step reached, for the drop-off report.
-  useEffect(() => { aiAnalyze.event("look", "started"); }, []);
+  useEffect(() => {
+    aiAnalyze.event("look", "started");
+  }, []);
 
   useEffect(() => {
     let active = true;
     let revision = 0;
     function refreshLooks() {
       const request = ++revision;
-      aiAnalyze.shades().then(({ shades }) => {
-        if (active && request === revision && Array.isArray(shades)) setCatalog(shades);
-      }).catch(() => { /* The general colour palette remains available. */ });
-      aiAnalyze.config("look").then((answer) => {
-        if (active && request === revision) {
-          setBank(answer.questionnaire || null);
-          setPhotoRetentionDays(answer.photoRetentionDays);
-          setReferenceSettings(answer.reference || null);
-          if (!answer.reference?.enabled) setReferenceFile(null);
-          setReferenceSwatches(Array.isArray(answer.referenceSwatches) ? answer.referenceSwatches : []);
-        }
-      }).catch(() => {});
-      aiAnalyze.recipes().then((answer) => {
-        if (!active || request !== revision || !Array.isArray(answer.recipes)) return;
-        setRecipes(answer.recipes);
-        const visible = Array.isArray(answer.categories) ? answer.categories : [];
-        setLookCategories(visible);
-        setLook((current) => {
-          const valid = current.startsWith("recipe:")
-            ? answer.recipes.some(({ slug }) => current === `recipe:${slug}`)
-            : visible.some(({ key }) => current === `category:${key}`);
-          return valid ? current : visible.length ? `category:${visible[0].key}` : "";
+      aiAnalyze
+        .shades()
+        .then(({ shades }) => {
+          if (active && request === revision && Array.isArray(shades))
+            setCatalog(shades);
+        })
+        .catch(() => {
+          /* The general colour palette remains available. */
         });
-      }).catch(() => { /* Existing look choices remain visible while the catalog recovers. */ });
+      aiAnalyze
+        .config("look")
+        .then((answer) => {
+          if (active && request === revision) {
+            setBank(answer.questionnaire || null);
+            setPhotoRetentionDays(answer.photoRetentionDays);
+            setReferenceSettings(answer.reference || null);
+            if (!answer.reference?.enabled) setReferenceFile(null);
+            setReferenceSwatches(
+              Array.isArray(answer.referenceSwatches)
+                ? answer.referenceSwatches
+                : [],
+            );
+          }
+        })
+        .catch(() => {});
+      aiAnalyze
+        .recipes()
+        .then((answer) => {
+          if (!active || request !== revision || !Array.isArray(answer.recipes))
+            return;
+          setRecipes(answer.recipes);
+          const visible = Array.isArray(answer.categories)
+            ? answer.categories
+            : [];
+          setLookCategories(visible);
+          setLook((current) => {
+            const valid = current.startsWith("recipe:")
+              ? answer.recipes.some(({ slug }) => current === `recipe:${slug}`)
+              : visible.some(({ key }) => current === `category:${key}`);
+            return valid
+              ? current
+              : visible.length
+                ? `category:${visible[0].key}`
+                : "";
+          });
+        })
+        .catch(() => {
+          /* Existing look choices remain visible while the catalog recovers. */
+        });
     }
     refreshLooks();
     const interval = window.setInterval(refreshLooks, 30000);
@@ -132,28 +162,47 @@ export default function TryOnModal({
     };
   }, []);
 
+  // Keep the built-in shades and add catalog shades after them (no duplicate ids).
   const optionsFor = (role, defaults) => {
     const shades = catalog.filter((shade) => shade.role === role);
-    return shades.length ? [defaults[0], ...shades] : defaults;
+    if (!shades.length) return defaults;
+    const ids = new Set(defaults.map((d) => d.id));
+    return [...defaults, ...shades.filter((s) => !ids.has(s.id))];
   };
   const lips = optionsFor("lipstick", lipColours);
   const foundations = optionsFor("foundation", foundationShades);
   const matchedOptions = (role) => [
-    { id: "none", name: role === "foundation" ? "No foundation" : "No lipstick" },
-    ...new Map((result?.matchedKit?.steps || []).filter((step) => step.role === role)
-      .flatMap(({ chosen, shades }) => [chosen, ...(shades || [])])
-      .filter((shade) => /^#[0-9a-f]{6}$/i.test(shade?.hex || ""))
-      .map((shade) => {
-        const id = shade.variantId || shade.id;
-        return [id, { id, color: shade.hex, name: shade.productName + " · " + shade.label,
-          swatchUrl: shade.swatchUrl, shadeCode: shade.shadeCode }];
-      })).values(),
+    {
+      id: "none",
+      name: role === "foundation" ? "No foundation" : "No lipstick",
+    },
+    ...new Map(
+      (result?.matchedKit?.steps || [])
+        .filter((step) => step.role === role)
+        .flatMap(({ chosen, shades }) => [chosen, ...(shades || [])])
+        .filter((shade) => /^#[0-9a-f]{6}$/i.test(shade?.hex || ""))
+        .map((shade) => {
+          const id = shade.variantId || shade.id;
+          return [
+            id,
+            {
+              id,
+              color: shade.hex,
+              name: shade.productName + " · " + shade.label,
+              swatchUrl: shade.swatchUrl,
+              shadeCode: shade.shadeCode,
+            },
+          ];
+        }),
+    ).values(),
   ];
   const matchedLips = matchedOptions("lipstick");
   const matchedFoundations = matchedOptions("foundation");
-  const hasMatchedPreview = matchedLips.length > 1 || matchedFoundations.length > 1;
+  const hasMatchedPreview =
+    matchedLips.length > 1 || matchedFoundations.length > 1;
   const lipChoice = lips.find(({ id }) => id === lip) || lips[0];
-  const foundationChoice = foundations.find(({ id }) => id === foundation) || foundations[0];
+  const foundationChoice =
+    foundations.find(({ id }) => id === foundation) || foundations[0];
 
   // ---------- cleanup ----------
   imageRef.current = image;
@@ -179,7 +228,6 @@ export default function TryOnModal({
     setFile(null);
     setImage(null);
     setResult(null);
-
   };
 
   // ---------- camera ----------
@@ -245,7 +293,7 @@ export default function TryOnModal({
         closeCamera();
       },
       "image/jpeg",
-      0.9
+      0.9,
     );
   };
 
@@ -281,7 +329,15 @@ export default function TryOnModal({
       const frame = await getUploadFrame(file, tools.snapshot);
       const detector = await tools.createCaptureDetector();
       try {
-        const quality = frame && tools.checkCapture(frame, detector, defaultSkinCapture, "front", true);
+        const quality =
+          frame &&
+          tools.checkCapture(
+            frame,
+            detector,
+            defaultSkinCapture,
+            "front",
+            true,
+          );
         if (!quality?.accepted) {
           aiAnalyze.event("look", "retakes");
           toast.error(quality?.message || "Unable to check your photo.");
@@ -289,21 +345,25 @@ export default function TryOnModal({
         }
         setCaptureQuality(quality.score);
         setCheekColour(quality.colour);
-      } finally { detector.close(); }
+      } finally {
+        detector.close();
+      }
       closeCamera();
       aiAnalyze.event("look", "capture");
       setStep(2);
     } catch {
-      toast.error("Unable to check capture quality. Try a supported photo in even light.");
-    } finally { setCheckingCapture(false); }
+      toast.error(
+        "Unable to check capture quality. Try a supported photo in even light.",
+      );
+    } finally {
+      setCheckingCapture(false);
+    }
   };
 
   const useAnotherPhoto = () => {
     removePhoto();
     setStep(1);
   };
-
-
 
   const handleGenerate = async () => {
     if (!photoConsent || loading) return;
@@ -331,7 +391,8 @@ export default function TryOnModal({
       const formData = new FormData();
 
       formData.append("image", file);
-      if (captureQuality !== null) formData.append("captureQuality", String(captureQuality));
+      if (captureQuality !== null)
+        formData.append("captureQuality", String(captureQuality));
       if (cheekColour) formData.append("cheekColour", cheekColour.join(","));
       if (referenceSettings?.enabled && referenceFile) {
         formData.append("reference", referenceFile);
@@ -339,10 +400,18 @@ export default function TryOnModal({
       }
       formData.append("consent", "true");
       formData.append("saveResult", String(isLogin && saveResult));
-      formData.append("savePhoto", String(Boolean(isLogin && saveResult && savePhoto && photoRetentionDays)));
+      formData.append(
+        "savePhoto",
+        String(
+          Boolean(isLogin && saveResult && savePhoto && photoRetentionDays),
+        ),
+      );
       formData.append("lipColor", lipChoice.name);
       formData.append("foundationShade", foundationChoice.name);
-      formData.append("look", selectedRecipe?.name || selectedCategory?.name || "Everyday");
+      formData.append(
+        "look",
+        selectedRecipe?.name || selectedCategory?.name || "Everyday",
+      );
       if (category) formData.append("lookCategory", category);
       if (bank) {
         formData.append("questionnaire", JSON.stringify(questionnaireAnswers));
@@ -357,20 +426,15 @@ export default function TryOnModal({
       }
 
       aiAnalyze.event("look", "questions");
-      const payload = await dispatch(
-        makeupBaseAnalyze(formData)
-      ).unwrap();
-
-
+      const payload = await dispatch(makeupBaseAnalyze(formData)).unwrap();
 
       if (!payload?.success || !payload?.data) {
-        throw new Error(
-          payload?.message || "Makeup analysis failed."
-        );
+        throw new Error(payload?.message || "Makeup analysis failed.");
       }
 
       aiAnalyze.event("look", "results");
-      if (payload.savedAnalysisId === null) toast.error("Your result could not be saved to your account.");
+      if (payload.savedAnalysisId === null)
+        toast.error("Your result could not be saved to your account.");
       setResult({
         ...payload.data,
         selectedOptions: payload.selectedOptions,
@@ -379,20 +443,14 @@ export default function TryOnModal({
       });
 
       toast.success("Makeup analysis completed.");
-
     } catch (error) {
       console.error("Makeup Analysis Error:", error);
 
-      toast.error(
-        error?.message || "Unable to analyze your makeup."
-      );
-
+      toast.error(error?.message || "Unable to analyze your makeup.");
     } finally {
       setLoading(false);
     }
   };
-
-
 
   const onPickLip = (id) => {
     setLip(id);
@@ -404,13 +462,14 @@ export default function TryOnModal({
     setResult(null);
   };
 
-
   const canContinue = Boolean(image && photoConsent && !checkingCapture);
   const canGenerate = Boolean(
     image &&
     photoConsent &&
     !loading &&
-    (lipChoice.id !== "none" || foundationChoice.id !== "none" || (selectedRecipe && bank))
+    (lipChoice.id !== "none" ||
+      foundationChoice.id !== "none" ||
+      (selectedRecipe && bank)),
   );
 
   // ---------- small UI pieces ----------
@@ -419,13 +478,19 @@ export default function TryOnModal({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs text-ink transition ${selected
-        ? "border-mocha bg-sand"
-        : "border-line bg-white hover:border-mocha"
-        }`}
+      className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs text-ink transition ${
+        selected
+          ? "border-mocha bg-sand"
+          : "border-line bg-white hover:border-mocha"
+      }`}
     >
-      <VariantSwatch color={item.color} image={item.swatchUrl} className="size-3.5" />
-      {item.name}{item.shadeCode && ` · ${item.shadeCode}`}
+      <VariantSwatch
+        color={item.color}
+        image={item.swatchUrl}
+        className="size-3.5"
+      />
+      {item.name}
+      {item.shadeCode && ` · ${item.shadeCode}`}
     </button>
   );
 
@@ -452,27 +517,48 @@ export default function TryOnModal({
         </button>
       </div>
 
-      {livePreview && <LiveMakeupPreview
-        lips={livePreview === "matched" ? matchedLips : lips}
-        foundations={livePreview === "matched" ? matchedFoundations : foundations}
-        initialFoundation={livePreview === "matched" ? matchedFoundations[1]?.id : undefined}
-        onBack={() => setLivePreview("")} />}
+      {livePreview && (
+        <LiveMakeupPreview
+          lips={livePreview === "matched" ? matchedLips : lips}
+          foundations={
+            livePreview === "matched" ? matchedFoundations : foundations
+          }
+          initialFoundation={
+            livePreview === "matched" ? matchedFoundations[1]?.id : undefined
+          }
+          onBack={() => setLivePreview("")}
+        />
+      )}
       {!livePreview && step === 1 && !photoConsent && (
         <div className="min-h-0 overflow-y-auto">
-          <LookRecipes recipes={recipes} categories={lookCategories} isLogin={isLogin} onAdded={GetBagCount} />
+          <LookRecipes
+            recipes={recipes}
+            categories={lookCategories}
+            isLogin={isLogin}
+            onAdded={GetBagCount}
+          />
           <div className="px-5 pt-3 sm:px-7">
-            <button type="button" onClick={() => setLivePreview("palette")} className="border border-mocha px-4 py-2 text-sm">
+            <button
+              type="button"
+              onClick={() => setLivePreview("palette")}
+              className="border border-mocha px-4 py-2 text-sm"
+            >
               Try live shades
             </button>
           </div>
-          <FaceCaptureConsent onAgree={() => { aiAnalyze.event("look", "consent"); setPhotoConsent(true); }} />
+          <FaceCaptureConsent
+            onAgree={() => {
+              aiAnalyze.event("look", "consent");
+              setPhotoConsent(true);
+            }}
+          />
         </div>
       )}
       {!livePreview && step === 1 && photoConsent && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-4 text-sm text-muted">
-            Use a clear front-facing image or short video in natural light, with your face and
-            hair visible. The AI analyzes selected video frames.
+            Use a clear front-facing image or short video in natural light, with
+            your face and hair visible. The AI analyzes selected video frames.
           </p>
 
           {cameraOpen ? (
@@ -559,15 +645,17 @@ export default function TryOnModal({
                 }}
                 onDragLeave={() => setDragging(false)}
                 onDrop={onDrop}
-                className={`flex h-[min(260px,30vh)] cursor-pointer flex-col items-center justify-center rounded-md border border-dashed transition ${dragging
-                  ? "border-mocha bg-sand"
-                  : "border-line bg-cream hover:border-mocha"
-                  }`}
+                className={`flex h-[min(260px,30vh)] cursor-pointer flex-col items-center justify-center rounded-md border border-dashed transition ${
+                  dragging
+                    ? "border-mocha bg-sand"
+                    : "border-line bg-cream hover:border-mocha"
+                }`}
               >
                 <ImagePlus size={28} className="mb-3 text-mocha" />
                 <p className="text-sm text-ink">Drag an image or video here</p>
                 <p className="mt-1 text-xs text-muted">
-                  JPG, PNG, WEBP, MP4, MOV or WEBM · images up to 10 MB, videos up to 50 MB
+                  JPG, PNG, WEBP, MP4, MOV or WEBM · images up to 10 MB, videos
+                  up to 50 MB
                 </p>
               </div>
 
@@ -603,7 +691,8 @@ export default function TryOnModal({
           {!aiAvailable && (
             <div className="mt-4">
               <Notice>
-                Upload an image or video and the AI will analyze its visible frames.
+                Upload an image or video and the AI will analyze its visible
+                frames.
               </Notice>
             </div>
           )}
@@ -613,10 +702,11 @@ export default function TryOnModal({
               type="button"
               onClick={goToShades}
               disabled={!canContinue}
-              className={`rounded-md px-6 py-3 text-sm font-medium transition ${canContinue
-                ? "bg-mocha text-white hover:opacity-90"
-                : "cursor-not-allowed bg-mocha/40 text-white"
-                }`}
+              className={`rounded-md px-6 py-3 text-sm font-medium transition ${
+                canContinue
+                  ? "bg-mocha text-white hover:opacity-90"
+                  : "cursor-not-allowed bg-mocha/40 text-white"
+              }`}
             >
               {checkingCapture ? "Checking capture…" : "Choose makeup shades"}
             </button>
@@ -630,79 +720,175 @@ export default function TryOnModal({
       {!livePreview && step === 2 && (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7">
           <p className="mb-5 text-sm text-muted">
-            Choose a lip colour, a foundation shade, or both. Screen colours are approximate.
+            Choose a lip colour, a foundation shade, or both. Screen colours are
+            approximate.
           </p>
 
           <label className="mb-4 block text-sm text-ink">
             Look
-            <select value={look} onChange={(event) => { setLook(event.target.value); setResult(null); }}
-              className="ml-3 rounded border border-line bg-white p-2">
-              {lookCategories.length === 0 && <option value="">Everyday</option>}
+            <select
+              value={look}
+              onChange={(event) => {
+                setLook(event.target.value);
+                setResult(null);
+              }}
+              className="ml-3 rounded border border-line bg-white p-2"
+            >
+              {lookCategories.length === 0 && (
+                <option value="">Everyday</option>
+              )}
               {lookCategories.map(({ key, name }) => (
-                <option value={`category:${key}`} key={key}>{name}</option>
+                <option value={`category:${key}`} key={key}>
+                  {name}
+                </option>
               ))}
               {lookCategories.map(({ key, name }) => {
-                const looks = recipes.filter(({ category }) => category === key);
-                return looks.length > 0 && <optgroup key={key} label={name}>
-                  {looks.map((recipe) => <option key={recipe.slug} value={`recipe:${recipe.slug}`}>{recipe.name}</option>)}
-                </optgroup>;
+                const looks = recipes.filter(
+                  ({ category }) => category === key,
+                );
+                return (
+                  looks.length > 0 && (
+                    <optgroup key={key} label={name}>
+                      {looks.map((recipe) => (
+                        <option
+                          key={recipe.slug}
+                          value={`recipe:${recipe.slug}`}
+                        >
+                          {recipe.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                );
               })}
-              {lookCategories.length === 0 && recipes.length > 0 && <optgroup label="Beige look tutorials">
-                {recipes.map((recipe) => <option key={recipe.slug} value={`recipe:${recipe.slug}`}>{recipe.name}</option>)}
-              </optgroup>}
+              {lookCategories.length === 0 && recipes.length > 0 && (
+                <optgroup label="Beige look tutorials">
+                  {recipes.map((recipe) => (
+                    <option key={recipe.slug} value={`recipe:${recipe.slug}`}>
+                      {recipe.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
 
           {selectedRecipe && bank && referenceSwatches.length > 0 && (
             <div className="mb-4 rounded border border-line bg-white p-3 text-sm">
-              <h3 className="font-medium">Match this look to a reference tone</h3>
-              <div className="mt-2 flex flex-wrap gap-2" aria-label="Reference skin tones">
+              <h3 className="font-medium">
+                Match this look to a reference tone
+              </h3>
+              <div
+                className="mt-2 flex flex-wrap gap-2"
+                aria-label="Reference skin tones"
+              >
                 {referenceSwatches.map((hex, index) => {
                   const value = String(index + 1);
-                  return <button key={value} type="button" aria-label={"Monk tone " + value}
-                    aria-pressed={monk === value} className="size-8 rounded-full border border-mocha aria-pressed:ring-2"
-                    style={{ backgroundColor: hex }} onClick={() => { setMonk(value); setResult(null); }} />;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-label={"Monk tone " + value}
+                      aria-pressed={monk === value}
+                      className="size-8 rounded-full border border-mocha aria-pressed:ring-2"
+                      style={{ backgroundColor: hex }}
+                      onClick={() => {
+                        setMonk(value);
+                        setResult(null);
+                      }}
+                    />
+                  );
                 })}
               </div>
-              <label className="mt-2 block">Undertone
-                <select value={undertone} className="ml-2 border border-line bg-white p-2 capitalize"
-                  onChange={(event) => { setUndertone(event.target.value); setResult(null); }}>
+              <label className="mt-2 block">
+                Undertone
+                <select
+                  value={undertone}
+                  className="ml-2 border border-line bg-white p-2 capitalize"
+                  onChange={(event) => {
+                    setUndertone(event.target.value);
+                    setResult(null);
+                  }}
+                >
                   <option value="">Choose undertone</option>
-                  {["warm", "cool", "neutral", "olive"].map((value) => <option key={value}>{value}</option>)}
+                  {["warm", "cool", "neutral", "olive"].map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
                 </select>
               </label>
-              <button type="button" className="mt-2 text-xs underline" onClick={() => { setMonk(""); setUndertone(""); setResult(null); }}>
+              <button
+                type="button"
+                className="mt-2 text-xs underline"
+                onClick={() => {
+                  setMonk("");
+                  setUndertone("");
+                  setResult(null);
+                }}
+              >
                 Clear reference
               </button>
             </div>
           )}
-          {referenceSettings?.enabled && <section className="mb-4 rounded border border-line bg-white p-3">
-            <label className="block text-sm font-medium">Reference makeup photo (optional)
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full text-xs"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  setReferenceFile(null);
-                  setReferenceError("");
-                  setResult(null);
-                  if (!file) return;
-                  const error = validateMediaFile(file);
-                  if (error || isVideoFile(file)) {
-                    setReferenceError("Choose a JPG, PNG, or WEBP photo up to 10 MB.");
-                    return;
-                  }
-                  setReferenceFile(file);
-                }} />
-            </label>
-            <p className="mt-2 text-xs text-muted">{referenceSettings.disclaimer}</p>
-            {referenceError && <p className="mt-1 text-xs text-red-700" role="alert">{referenceError}</p>}
-            {referenceFile && <p className="mt-2 text-xs">{referenceFile.name}
-              <button type="button" className="ml-3 underline" onClick={() => { setReferenceFile(null); setResult(null); }}>Remove reference</button>
-            </p>}
-          </section>}
-          {questions.length > 0 && <div className="mb-5 rounded border border-line bg-white p-3">
-            <AIQuestionnaire questions={questions} values={questionnaireAnswers} setAnswer={setQuestionAnswer} />
-          </div>}
+          {referenceSettings?.enabled && (
+            <section className="mb-4 rounded border border-line bg-white p-3">
+              <label className="block text-sm font-medium">
+                Reference makeup photo (optional)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="mt-2 block w-full text-xs"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    setReferenceFile(null);
+                    setReferenceError("");
+                    setResult(null);
+                    if (!file) return;
+                    const error = validateMediaFile(file);
+                    if (error || isVideoFile(file)) {
+                      setReferenceError(
+                        "Choose a JPG, PNG, or WEBP photo up to 10 MB.",
+                      );
+                      return;
+                    }
+                    setReferenceFile(file);
+                  }}
+                />
+              </label>
+              <p className="mt-2 text-xs text-muted">
+                {referenceSettings.disclaimer}
+              </p>
+              {referenceError && (
+                <p className="mt-1 text-xs text-red-700" role="alert">
+                  {referenceError}
+                </p>
+              )}
+              {referenceFile && (
+                <p className="mt-2 text-xs">
+                  {referenceFile.name}
+                  <button
+                    type="button"
+                    className="ml-3 underline"
+                    onClick={() => {
+                      setReferenceFile(null);
+                      setResult(null);
+                    }}
+                  >
+                    Remove reference
+                  </button>
+                </p>
+              )}
+            </section>
+          )}
+          {questions.length > 0 && (
+            <div className="mb-5 rounded border border-line bg-white p-3">
+              <AIQuestionnaire
+                questions={questions}
+                values={questionnaireAnswers}
+                setAnswer={setQuestionAnswer}
+              />
+            </div>
+          )}
           <p className="mb-2 text-xs font-medium text-ink">Lip colour</p>
           <div className="mb-4 flex flex-wrap gap-2">
             {lips.map((item) => (
@@ -732,20 +918,21 @@ export default function TryOnModal({
             <div className="flex flex-col">
               <span className="px-3 py-2 text-xs text-ink">Original</span>
               <div className="m-2 mt-0 h-[min(210px,24vh)] overflow-hidden rounded-sm bg-white">
-                {image && (isVideoFile(file) ? (
-                  <video
-                    src={image}
-                    controls
-                    playsInline
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <img
-                    src={image}
-                    alt="Original"
-                    className="h-full w-full object-cover object-top"
-                  />
-                ))}
+                {image &&
+                  (isVideoFile(file) ? (
+                    <video
+                      src={image}
+                      controls
+                      playsInline
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <img
+                      src={image}
+                      alt="Original"
+                      className="h-full w-full object-cover object-top"
+                    />
+                  ))}
               </div>
             </div>
 
@@ -812,7 +999,6 @@ export default function TryOnModal({
           {/* CHANGED: render every field from the response */}
           {result && !loading && (
             <div className="mt-4 space-y-4 rounded-md border border-line bg-white px-4 py-4 text-xs leading-5 text-ink">
-
               {/* ===== SELECTED OPTIONS ===== */}
               {result?.selectedOptions && (
                 <section>
@@ -926,30 +1112,26 @@ export default function TryOnModal({
                         <p className="font-semibold">Concealer</p>
                         {result.makeupRecommendations.concealer
                           .shadeDirection && (
-                            <p>
-                              <span className="font-semibold">Shade:</span>{" "}
-                              {
-                                result.makeupRecommendations.concealer
-                                  .shadeDirection
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Shade:</span>{" "}
+                            {
+                              result.makeupRecommendations.concealer
+                                .shadeDirection
+                            }
+                          </p>
+                        )}
                         {result.makeupRecommendations.concealer.type && (
                           <p>
                             <span className="font-semibold">Type:</span>{" "}
                             {result.makeupRecommendations.concealer.type}
                           </p>
                         )}
-                        {result.makeupRecommendations.concealer
-                          .application && (
-                            <p>
-                              <span className="font-semibold">Application:</span>{" "}
-                              {
-                                result.makeupRecommendations.concealer
-                                  .application
-                              }
-                            </p>
-                          )}
+                        {result.makeupRecommendations.concealer.application && (
+                          <p>
+                            <span className="font-semibold">Application:</span>{" "}
+                            {result.makeupRecommendations.concealer.application}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -958,14 +1140,14 @@ export default function TryOnModal({
                         <p className="font-semibold">Colour corrector</p>
                         {result.makeupRecommendations.colorCorrector
                           .recommended && (
-                            <p>
-                              <span className="font-semibold">Recommended:</span>{" "}
-                              {
-                                result.makeupRecommendations.colorCorrector
-                                  .recommended
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Recommended:</span>{" "}
+                            {
+                              result.makeupRecommendations.colorCorrector
+                                .recommended
+                            }
+                          </p>
+                        )}
                         {result.makeupRecommendations.colorCorrector.reason && (
                           <p>
                             <span className="font-semibold">Why:</span>{" "}
@@ -980,26 +1162,26 @@ export default function TryOnModal({
                         <p className="font-semibold">Foundation</p>
                         {result.makeupRecommendations.foundation
                           .recommendation && (
-                            <p>
-                              <span className="font-semibold">
-                                Recommendation:
-                              </span>{" "}
-                              {
-                                result.makeupRecommendations.foundation
-                                  .recommendation
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">
+                              Recommendation:
+                            </span>{" "}
+                            {
+                              result.makeupRecommendations.foundation
+                                .recommendation
+                            }
+                          </p>
+                        )}
                         {result.makeupRecommendations.foundation
                           .application && (
-                            <p>
-                              <span className="font-semibold">Application:</span>{" "}
-                              {
-                                result.makeupRecommendations.foundation
-                                  .application
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Application:</span>{" "}
+                            {
+                              result.makeupRecommendations.foundation
+                                .application
+                            }
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -1025,14 +1207,14 @@ export default function TryOnModal({
                       <div className="rounded-sm bg-cream px-3 py-2">
                         <p className="font-semibold">Blush</p>
                         {Array.isArray(
-                          result.makeupRecommendations.blush.recommendedColors
+                          result.makeupRecommendations.blush.recommendedColors,
                         ) &&
                           result.makeupRecommendations.blush.recommendedColors
                             .length > 0 && (
                             <p>
                               <span className="font-semibold">Colours:</span>{" "}
                               {result.makeupRecommendations.blush.recommendedColors.join(
-                                ", "
+                                ", ",
                               )}
                             </p>
                           )}
@@ -1050,14 +1232,14 @@ export default function TryOnModal({
                         <p className="font-semibold">Bronzer</p>
                         {result.makeupRecommendations.bronzer
                           .shadeDirection && (
-                            <p>
-                              <span className="font-semibold">Shade:</span>{" "}
-                              {
-                                result.makeupRecommendations.bronzer
-                                  .shadeDirection
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Shade:</span>{" "}
+                            {
+                              result.makeupRecommendations.bronzer
+                                .shadeDirection
+                            }
+                          </p>
+                        )}
                         {result.makeupRecommendations.bronzer.application && (
                           <p>
                             <span className="font-semibold">Application:</span>{" "}
@@ -1072,24 +1254,24 @@ export default function TryOnModal({
                         <p className="font-semibold">Highlighter</p>
                         {result.makeupRecommendations.highlighter
                           .recommendedColors && (
-                            <p>
-                              <span className="font-semibold">Colours:</span>{" "}
-                              {
-                                result.makeupRecommendations.highlighter
-                                  .recommendedColors
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Colours:</span>{" "}
+                            {
+                              result.makeupRecommendations.highlighter
+                                .recommendedColors
+                            }
+                          </p>
+                        )}
                         {result.makeupRecommendations.highlighter
                           .application && (
-                            <p>
-                              <span className="font-semibold">Application:</span>{" "}
-                              {
-                                result.makeupRecommendations.highlighter
-                                  .application
-                              }
-                            </p>
-                          )}
+                          <p>
+                            <span className="font-semibold">Application:</span>{" "}
+                            {
+                              result.makeupRecommendations.highlighter
+                                .application
+                            }
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1113,9 +1295,7 @@ export default function TryOnModal({
                     </p>
                     {result.lipColorAnalysis.baseMakeupAdjustment && (
                       <p>
-                        <span className="font-semibold">
-                          Base adjustment:
-                        </span>{" "}
+                        <span className="font-semibold">Base adjustment:</span>{" "}
                         {result.lipColorAnalysis.baseMakeupAdjustment}
                       </p>
                     )}
@@ -1174,24 +1354,64 @@ export default function TryOnModal({
             <section className="my-4 rounded border border-line bg-white p-3 text-sm">
               <h3 className="font-medium">Reference makeup</h3>
               <ul className="mt-2 space-y-1">
-                {Object.entries(result.referenceStyle).map(([key, value]) => <li key={key}>
-                  {({ lipColor: "Lip colour", eyeColor: "Eye colour", blushColor: "Blush colour",
-                    linerStyle: "Liner style", finish: "Finish" })[key]} · {value}
-                </li>)}
+                {Object.entries(result.referenceStyle).map(([key, value]) => (
+                  <li key={key}>
+                    {
+                      {
+                        lipColor: "Lip colour",
+                        eyeColor: "Eye colour",
+                        blushColor: "Blush colour",
+                        linerStyle: "Liner style",
+                        finish: "Finish",
+                      }[key]
+                    }{" "}
+                    · {value}
+                  </li>
+                ))}
               </ul>
             </section>
           )}
-          {result?.matchedKit && <LookMatchedKit kit={result.matchedKit} recipeSlug={result.selectedOptions.recipeSlug}
-            scanId={result.savedAnalysisId} token={result.matchToken} isLogin={isLogin} onAdded={GetBagCount} />}
-          {hasMatchedPreview && <button type="button" className="border border-mocha px-3 py-2 text-sm"
-            onClick={() => setLivePreview("matched")}>Try matched shades live</button>}
+          {result?.matchedKit && (
+            <LookMatchedKit
+              kit={result.matchedKit}
+              recipeSlug={result.selectedOptions.recipeSlug}
+              scanId={result.savedAnalysisId}
+              token={result.matchToken}
+              isLogin={isLogin}
+              onAdded={GetBagCount}
+            />
+          )}
+          {hasMatchedPreview && (
+            <button
+              type="button"
+              className="border border-mocha px-3 py-2 text-sm"
+              onClick={() => setLivePreview("matched")}
+            >
+              Try matched shades live
+            </button>
+          )}
           {result?.selectedOptions?.recipeSlug && !result.matchedKit && (
-            <LookRecipes recipes={recipes.filter((recipe) => recipe.slug === result.selectedOptions.recipeSlug)}
-              categories={lookCategories} isLogin={isLogin} scanId={result.savedAnalysisId} ownedRoles={result.selectedOptions.ownedRoles} onAdded={GetBagCount} />
+            <LookRecipes
+              recipes={recipes.filter(
+                (recipe) => recipe.slug === result.selectedOptions.recipeSlug,
+              )}
+              categories={lookCategories}
+              isLogin={isLogin}
+              scanId={result.savedAnalysisId}
+              ownedRoles={result.selectedOptions.ownedRoles}
+              onAdded={GetBagCount}
+            />
           )}
 
-          {isLogin && <ScanSaveConsent saveResult={saveResult} setSaveResult={setSaveResult}
-                  savePhoto={savePhoto} setSavePhoto={setSavePhoto} photoDays={photoRetentionDays} />}
+          {isLogin && (
+            <ScanSaveConsent
+              saveResult={saveResult}
+              setSaveResult={setSaveResult}
+              savePhoto={savePhoto}
+              setSavePhoto={setSavePhoto}
+              photoDays={photoRetentionDays}
+            />
+          )}
 
           <div className="mt-5 flex items-center justify-between">
             <button
@@ -1206,10 +1426,11 @@ export default function TryOnModal({
               type="button"
               onClick={handleGenerate}
               disabled={!canGenerate}
-              className={`flex items-center gap-2 rounded-md px-6 py-3 text-sm font-medium transition ${canGenerate
-                ? "bg-mocha text-white hover:opacity-90"
-                : "cursor-not-allowed bg-mocha/40 text-white"
-                }`}
+              className={`flex items-center gap-2 rounded-md px-6 py-3 text-sm font-medium transition ${
+                canGenerate
+                  ? "bg-mocha text-white hover:opacity-90"
+                  : "cursor-not-allowed bg-mocha/40 text-white"
+              }`}
             >
               <Sparkles size={15} />
               {loading ? "Analyzing..." : "Generate AI preview"}
