@@ -2,7 +2,7 @@ import { useAppContext } from "../context/AppContext.jsx";
 import { money } from "../data/products.js";
 import { imageSet, sizedImage } from "../utils/imageUrl.js";
 
-const HERO_IMAGE = "https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?auto=format&fit=crop&w=800&q=85";
+const HERO_IMAGE = "https://res.cloudinary.com/dtsmoqlll/image/upload/v1798011236/skincare/beige-covers/home-all-products.jpg";
 
 export default function Hero({ section = {} }) {
   const { products, open } = useAppContext();
