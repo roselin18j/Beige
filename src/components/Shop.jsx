@@ -50,6 +50,26 @@ export default function Shop({ section = {} }) {
   const tabsRef = useRef(null);
   const columns = Math.min(Math.max(Number(section.settings?.columns) || 4, 2), 6);
 
+  // Show a few full rows first; a new category, search, filter or sort starts from the top again.
+  const pageSize = columns * (columns < 4 ? 4 : 3);
+  const listKey = JSON.stringify([category, search, filters, sort]);
+  const [page, setPage] = useState({ listKey, count: 1 });
+  const limit = pageSize * (page.listKey === listKey ? page.count : 1);
+  const shown = products.slice(0, limit);
+  const gridRef = useRef(null);
+  const focusFrom = useRef(null);
+  const loadMore = () => {
+    focusFrom.current = shown.length;
+    setPage({ listKey, count: limit / pageSize + 1 });
+  };
+
+  // Keyboard and screen-reader users continue from the first new product.
+  useEffect(() => {
+    if (focusFrom.current === null) return;
+    gridRef.current?.children[focusFrom.current]?.querySelector("button, a")?.focus({ preventScroll: true });
+    focusFrom.current = null;
+  }, [limit]);
+
   // keep the selected pill in view when it changes
   useEffect(() => {
     tabsRef.current
@@ -146,14 +166,27 @@ export default function Shop({ section = {} }) {
           </div>
         )}
 
-        <div className={`grid ${gridColumns[columns]} gap-x-6 gap-y-10 max-sm:gap-x-3.5 max-sm:gap-y-8`}>
-          {products.map((product) => <ProductCard key={product.id} product={product} saved={wishlist.includes(String(product.id))} />)}
+        <div ref={gridRef} className={`grid ${gridColumns[columns]} gap-x-6 gap-y-10 max-sm:gap-x-3.5 max-sm:gap-y-8`}>
+          {shown.map((product) => <ProductCard key={product.id} product={product} saved={wishlist.includes(String(product.id))} />)}
           {products.length === 0 && (
             <p className="col-span-full py-16 text-center text-[16px] text-muted">
               {allProducts.length ? "No products found. Try another search, category or filter." : "Loading products…"}
             </p>
           )}
         </div>
+        {products.length > 0 && (
+          <div className="mt-12 flex flex-col items-center gap-4">
+            <p role="status" className="text-[14px] text-muted">Showing {shown.length} of {products.length} products</p>
+            {shown.length < products.length && (
+              <>
+                <div aria-hidden="true" className="h-1 w-48 overflow-hidden rounded-full bg-sand">
+                  <div className="h-full rounded-full bg-mocha transition-[width] duration-300" style={{ width: `${(shown.length / products.length) * 100}%` }} />
+                </div>
+                <button type="button" onClick={loadMore} className="btn-outline">Load more products</button>
+              </>
+            )}
+          </div>
+        )}
         {section.buttonText && buttonHref !== "#shop" && <div className="mt-10 text-center"><a href={buttonHref} className="btn-outline">{section.buttonText}</a></div>}
       </div>
     </section>
