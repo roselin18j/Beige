@@ -54,7 +54,7 @@ export default function Header() {
   // Close with Escape, and when the screen grows to desktop size.
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && setMenuOpen(false);
-    const onResize = () => window.innerWidth >= 1024 && setMenuOpen(false);
+    const onResize = () => window.innerWidth >= 1280 && setMenuOpen(false);
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
@@ -73,23 +73,23 @@ export default function Header() {
         <div className="page-shell flex h-[72px] items-center justify-between gap-6 max-sm:h-16">
           <Logo className="text-[30px] max-sm:text-[26px]" />
 
-          <nav aria-label="Shop" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Shop" className="no-scrollbar hidden min-w-0 items-center gap-0.5 overflow-x-auto xl:flex">
             {categories.map((name) => (
               <button key={name} type="button" onClick={() => goToCategory(name)} aria-current={category === name || undefined}
-                className={`rounded-full px-3.5 py-2 text-[14px] transition hover:bg-cream ${category === name ? "font-semibold text-mocha" : "text-ink"}`}>
+                className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] transition hover:bg-cream ${category === name ? "font-semibold text-mocha" : "text-ink"}`}>
                 {name}
               </button>
             ))}
-            <Link to="/rewards" className="rounded-full px-3.5 py-2 text-[14px] text-ink transition hover:bg-cream">Offers</Link>
+            <Link to="/rewards" className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] text-ink transition hover:bg-cream">Offers</Link>
             {aiLinks.map(({ modal, label, icon: Icon }) => (
               <button key={modal} type="button" onClick={() => open(modal)}
-                className="ml-1 flex items-center gap-1.5 rounded-full bg-cream px-3.5 py-2 text-[14px] font-medium text-mocha transition hover:bg-sand">
+                className="ml-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-cream px-3 py-2 text-[14px] font-medium text-mocha transition hover:bg-sand">
                 <Icon size={16} strokeWidth={1.7} />{label}
               </button>
             ))}
           </nav>
 
-          <div className="flex items-center gap-1 max-sm:gap-0">
+          <div className="flex shrink-0 items-center gap-1 max-sm:gap-0">
             {isLogin ? (
               <button type="button" onClick={() => open("accountModal")} aria-label="My account" className={iconButton}>
                 <UserRound size={21} strokeWidth={1.5} />
@@ -105,15 +105,15 @@ export default function Header() {
             <button type="button" aria-label={`Open bag, ${bagCount} items`} onClick={() => open("cart")} className={iconButton}>
               <ShoppingBag size={21} strokeWidth={1.5} /><CountBadge count={bagCount} />
             </button>
-            <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen} className={`${iconButton} -mr-2 lg:hidden`}>
+            <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen} className={`${iconButton} -mr-2 xl:hidden`}>
               <Menu size={23} strokeWidth={1.5} />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Side drawer (below lg) */}
-      <div className={`fixed inset-0 z-[60] lg:hidden ${menuOpen ? "visible" : "invisible delay-300"}`} aria-hidden={!menuOpen}>
+      {/* Side drawer (below xl) */}
+      <div className={`fixed inset-0 z-[60] xl:hidden ${menuOpen ? "visible" : "invisible delay-300"}`} aria-hidden={!menuOpen}>
         <div onClick={closeMenu} className={`absolute inset-0 bg-black/40 transition-opacity duration-300 ${menuOpen ? "opacity-100" : "opacity-0"}`} />
         <aside role="dialog" aria-modal="true" aria-label="Menu"
           className={`absolute inset-y-0 right-0 flex w-[86%] max-w-[340px] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "translate-x-full"}`}>

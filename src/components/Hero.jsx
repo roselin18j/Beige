@@ -50,7 +50,7 @@ export default function Hero({ section = {} }) {
         <div className="relative min-h-[300px] overflow-hidden bg-[#e0d0bd] sm:min-h-[380px] md:min-h-[600px]">
           <picture>
             <source media="(max-width: 767px)" srcSet={sizedImage(mobileImage, 800)} />
-            <img src={sizedImage(image, 1200)} srcSet={imageSet(image, [800, 1200, 1600])} sizes="50vw" fetchPriority="high"
+            <img src={sizedImage(image, 1200)} srcSet={imageSet(image, [800, 1200, 1600])} sizes="50vw" fetchpriority="high"
               alt={section.title || "Beige skincare collection"} className="absolute inset-0 h-full w-full object-cover" />
           </picture>
           {section.settings?.overlay && <div className="absolute inset-0 bg-black/10" />}
