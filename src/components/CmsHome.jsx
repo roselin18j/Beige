@@ -6,7 +6,7 @@ import Hero from "./Hero";
 import CmsBannerCarousel from "./CmsBannerCarousel";
 import ServiceStrip from "./ServiceStrip";
 import Shop from "./Shop";
-import { sizedImage } from "../utils/imageUrl";
+import { imageSet, sizedImage } from "../utils/imageUrl";
 import { onFocusRefresh } from "../utils/onFocusRefresh";
 import ProductCard from "./ProductCard";
 
@@ -66,11 +66,12 @@ function FeatureSection({ section, onOpen, buttonFallback, flip = false }) {
 function SectionBanner({ section, children }) {
   const { image, mobileImage } = section;
   if (!image && !mobileImage) return <div className="mb-8">{children}</div>;
-  return <div className="mb-8 grid overflow-hidden rounded-3xl bg-cream md:grid-cols-2">
+  return <div className="mb-8 grid items-center overflow-hidden rounded-3xl bg-cream md:grid-cols-[1fr_minmax(0,440px)]">
     <div className="flex flex-col justify-center p-8 max-sm:p-6">{children}</div>
     <picture className="max-md:order-first">
-      {mobileImage && <source media="(max-width: 767px)" srcSet={sizedImage(mobileImage, 800)} />}
-      <img src={sizedImage(image || mobileImage, 1000)} alt="" className="h-64 w-full object-cover max-sm:h-44" loading="lazy" />
+      {mobileImage && <source media="(max-width: 767px)" srcSet={imageSet(mobileImage, [500, 800, 1200]) || mobileImage} sizes="100vw" />}
+      {/* Shown whole, at its own proportions: a fixed height would cut products off. */}
+      <img src={sizedImage(image || mobileImage, 900)} srcSet={imageSet(image || mobileImage, [450, 900, 1200])} sizes="440px" alt="" className="block h-auto w-full" loading="lazy" />
     </picture>
   </div>;
 }
