@@ -1,4 +1,4 @@
-const sizeNames = { basic: "Basic", complete: "Complete", advanced: "Advanced" };
+const sizeNames = { basic: "Basic", complete: "Complete", standard: "Standard", advanced: "Advanced" };
 
 export default function SkinRoutine({ options, routine, products, onSelect }) {
   const names = new Map(products.map(({ _id, productname }) => [String(_id), productname]));
@@ -16,7 +16,7 @@ export default function SkinRoutine({ options, routine, products, onSelect }) {
         <ol className="ml-5 list-decimal space-y-2">
           {routine.steps[period].map(({ role, required, productIds, missing }, index) => (
             <li key={index}>
-              <span className="capitalize">{role}</span>
+              <span className="capitalize">{role.replaceAll("_", " ")}</span>
               {!required && <span className="text-muted"> · Optional</span>}
               {productIds.length > 0 && <p>{productIds.map((id) => names.get(id)).filter(Boolean).join(", ")}</p>}
               {missing && <p className="text-[#72543D]">{productIds.length ? "Fewer in-stock matches than planned." : "No in-stock match."}</p>}
