@@ -48,6 +48,7 @@ export default function SkinCapture({ settings, captures, onChange }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [quality, setQuality] = useState(null);
+  const [notice, setNotice] = useState("");
   const [retakes, setRetakes] = useState(0);
   const video = useRef(null);
   const fileInput = useRef(null);
@@ -75,7 +76,11 @@ export default function SkinCapture({ settings, captures, onChange }) {
 
   function detectorTools() {
     detector.current ??= import("../../utils/captureQuality")
-      .then(async (tools) => ({ ...tools, instance: await tools.createCaptureDetector() }))
+      .then(async (tools) => {
+        const instance = await tools.createCaptureDetector();
+        if (instance.basic && mounted.current) setNotice(tools.basicCheckNotice);
+        return { ...tools, instance };
+      })
       .catch((error) => { detector.current = null; throw error; });
     return detector.current;
   }
@@ -208,6 +213,7 @@ export default function SkinCapture({ settings, captures, onChange }) {
     </div>
     {settings.allowUpload && <input ref={fileInput} type="file" hidden onChange={upload}
       accept={angles.length === 1 ? "image/jpeg,image/png,image/webp,video/*,.mkv,.mov,.webm" : "image/jpeg,image/png,image/webp"} />}
+    {notice && <p role="status" className="text-sm">{notice}</p>}
     {busy && <p role="status" className="text-sm">Checking capture…</p>}
     {(message || limitReached) && <p role="alert" className="text-sm text-red-700">{limitReached ? settings.retakeMessage : message}</p>}
     {!angle && <p role="status" className="text-sm">Capture complete.</p>}

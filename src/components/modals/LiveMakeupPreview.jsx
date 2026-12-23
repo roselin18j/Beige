@@ -45,6 +45,11 @@ export default function LiveMakeupPreview({ lips, foundations, initialLip, initi
         if (!navigator.mediaDevices?.getUserMedia) {
           throw new Error("Live preview requires a browser with camera access.");
         }
+        const { hasWebGL } = await import("../../utils/captureQuality");
+        if (!hasWebGL()) {
+          fail("Live preview needs WebGL. Turn on graphics acceleration in your browser settings, then restart the browser.");
+          return;
+        }
         const { createPreviewDetector, drawPreview } = await import("../../utils/makeupPreview");
         if (!active) return;
         const loaded = await createPreviewDetector();

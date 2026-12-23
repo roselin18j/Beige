@@ -351,6 +351,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
           toast.error(quality?.message || "Unable to check your photo.");
           return;
         }
+        if (detector.basic) toast.info(tools.basicCheckNotice);
         setCaptureQuality(quality.score);
         setCheekColour(quality.colour);
       } finally {

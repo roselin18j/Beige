@@ -5,7 +5,24 @@ const wasmRoot = import.meta.env.VITE_FACE_LANDMARKER_WASM_URL ||
 const modelUrl = import.meta.env.VITE_FACE_LANDMARKER_MODEL_URL ||
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
+// MediaPipe passes every image through a WebGL texture, even on its CPU delegate. Without WebGL
+// it throws "Cannot read properties of undefined (reading 'activeTexture')".
+export function hasWebGL() {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
+
+// Stands in for the face detector when WebGL is unavailable; checkCapture then skips face position.
+const basicDetector = { basic: true, close() {} };
+
 export async function createCaptureDetector() {
+  if (!hasWebGL()) return basicDetector;
   const runtime = await FilesetResolver.forVisionTasks(wasmRoot);
   return FaceLandmarker.createFromOptions(runtime, {
     baseOptions: { modelAssetPath: modelUrl },
@@ -64,6 +81,9 @@ function analyseLighting(source, bounds) {
 const degrees = (rad) => 180 * rad / Math.PI;
 const limit = (value) => Math.min(1, Math.max(0, value));
 const fail = (message) => ({ accepted: false, score: 0, message });
+// The middle of the frame, where the capture instructions ask for the face.
+const centreBounds = [0.25, 0.15, 0.75, 0.85];
+export const basicCheckNotice = "This browser cannot check your face position. Make sure your whole face is visible and centred.";
 
 // Average small patches on both cheeks. The image remains on the device for this measurement.
 export function sampleCheekColour(canvas, points) {
@@ -87,6 +107,7 @@ export function sampleCheekColour(canvas, points) {
 }
 
 export function checkCapture(canvas, detector, settings, angle, measureTone = false) {
+  if (detector.basic) return checkPhotoQuality(canvas, centreBounds, settings, false);
   const result = detector.detect(canvas);
   if (result.faceLandmarks.length !== 1) return fail(result.faceLandmarks.length > 1
     ? "Only one face should be in the frame." : "Keep your face fully visible in the centre of the frame.");
@@ -110,10 +131,16 @@ export function checkCapture(canvas, detector, settings, angle, measureTone = fa
   if (angle !== "front" && ((angle === "left" ? yaw : -yaw) < settings.maximumAngle || Math.abs(yaw) > 45)) {
     return fail(angle === "left" ? "Turn your face slightly to your left." : "Turn your face slightly to your right.");
   }
+  const checked = checkPhotoQuality(canvas, bounds, settings, true);
+  return { ...checked, colour: measureTone && angle === "front" && checked.accepted ? sampleCheekColour(canvas, points) : null };
+}
+
+function checkPhotoQuality(canvas, bounds, settings, faceChecked) {
   const { brightness, unevenness, sharpness } = analyseLighting(canvas, bounds);
   if (brightness < settings.minimumBrightness) return fail("Move into brighter, even lighting.");
   if (brightness > settings.maximumBrightness) return fail("Move away from direct light or glare.");
-  if (unevenness > 63) return fail("Use even lighting on both sides of your face.");
+  // Without a face outline the background can cause this difference, so only lower the score.
+  if (faceChecked && unevenness > 63) return fail("Use even lighting on both sides of your face.");
   if (sharpness < settings.minimumSharpness) return fail("Hold still and keep the camera in focus.");
   const light = limit(1 - Math.abs(brightness - 128) / 192);
   const focus = limit(sharpness / Math.max(settings.minimumSharpness * 2, 1));
@@ -122,8 +149,7 @@ export function checkCapture(canvas, detector, settings, angle, measureTone = fa
   return {
     accepted: score >= settings.minimumQuality,
     score,
-    colour: measureTone && angle === "front" && score >= settings.minimumQuality
-      ? sampleCheekColour(canvas, points) : null,
+    colour: null,
     message: score >= settings.minimumQuality ? "Ready to capture." : "Improve lighting or focus before continuing.",
   };
 }
