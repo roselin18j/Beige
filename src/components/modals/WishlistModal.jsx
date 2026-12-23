@@ -123,7 +123,9 @@ export default function WishlistModal({
 
 
 
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [selectedTab, setActiveTab] = useState(initialTab);
+  // Saved assessments need an account; the login state can arrive after the modal opens.
+  const activeTab = selectedTab === "analyses" && !isLogin ? "accountModal" : selectedTab;
 
   const [firstName, setFirstName] = useState(user?.username || user?.name || "");
   const [lastName, setLastName] = useState(user?.lastname || "");
@@ -649,12 +651,12 @@ export default function WishlistModal({
             Hello, {
               userData?.name
                 ? userData.name.split(" ")[0]
-                : "Not Found"
+                : "there"
             }
           </p>
 
           <p className="mt-1 break-all text-xs text-[#8B7967]">
-            {userData?.email || "Not Found"}
+            {userData?.email || "Sign in to see your profile, orders and wishlist."}
           </p>
 
         </div>
@@ -743,7 +745,7 @@ export default function WishlistModal({
                   ))}
                   {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
                   {success && <p role="status" className="text-sm text-green-800">{success}</p>}
-                  <button type="submit" disabled={loading} className="bg-[#72543D] px-4 py-2 text-sm text-white">
+                  <button type="submit" disabled={loading} className="rounded-full bg-[#72543D] px-4 py-2 text-sm text-white">
                     {loading ? "Saving…" : "Save profile"}
                   </button>
                 </form>
@@ -994,7 +996,7 @@ export default function WishlistModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="mt-7 bg-[#72543D] px-7 py-4 text-xs text-white"
+                  className="mt-7 rounded-full bg-[#72543D] px-7 py-4 text-xs text-white"
                 >
                   Explore products
                 </button>
@@ -1320,7 +1322,7 @@ export default function WishlistModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="mt-7 bg-[#72543D] px-9 py-3.5 text-xs tracking-widest text-white transition hover:bg-[#5D4330]"
+                  className="mt-7 rounded-full bg-[#72543D] px-9 py-3.5 text-xs tracking-widest text-white transition hover:bg-[#5D4330]"
                 >
                   EXPLORE PRODUCTS
                 </button>
@@ -1394,7 +1396,7 @@ export default function WishlistModal({
 
                       <div className="p-5">
 
-                        <p className="text-[10px] uppercase tracking-[2px] text-[#9A8775]">
+                        <p className="text-xs uppercase tracking-[2px] text-[#9A8775]">
                           {product.category}
                         </p>
 
@@ -1772,7 +1774,7 @@ export default function WishlistModal({
                 <button
                   type="submit"
                   disabled={returnLoading}
-                  className="bg-[#72543D] px-6 py-3 text-xs text-white transition hover:bg-[#5D4430] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-full bg-[#72543D] px-6 py-3 text-xs text-white transition hover:bg-[#5D4430] disabled:cursor-not-allowed disabled:opacity-60"
                 >
 
                   {returnLoading

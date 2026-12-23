@@ -8,18 +8,18 @@ export default function AuthLayout({ title, subtitle, children }) {
             <div className="mx-auto mb-10 max-w-6xl">
                 <Link
                     to="/"
-                    className=" whitespace-nowrap text-[25px] max-[500px]:text-[18px] max-[400px]:text-[15px] font-serif font-light leading-none tracking-[1px] text-mocha"
+                    className=" whitespace-nowrap text-[30px] font-serif font-light leading-none tracking-[1px] text-mocha"
                 >
                     Beige
-                    <span className="mt-[5px] ml-1 block font-sans text-[10px] max-[991px]:text-[8px] tracking-[2px]">
+                    <span className="mt-[5px] ml-1 block font-sans text-xs tracking-[2px]">
                         YOUR DAILY RITUALS
                     </span>
                 </Link>
             </div>
 
-            <div className="flex min-h-[80vh] items-center justify-center">
+            <div className="flex min-h-[70vh] items-center justify-center">
                 <div className="w-full max-w-md">
-                    <div className="border border-line bg-white p-6 sm:p-10">
+                    <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_12px_40px_rgba(90,67,47,0.08)] sm:p-10">
 
                         <div className="mb-8 text-center">
                          <h1 className="font-serif text-4xl max-[1024px]:text-3xl max-[768px]:text-4xl max-[640px]:text-2xl max-[375px]:text-2xl text-ink leading-tight">

@@ -1,22 +1,18 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { getallProduct } from "./data/products.js";
 import { toast } from "sonner";
 import Header from "./components/Header.jsx";
 import CmsHome from "./components/CmsHome.jsx";
 import Footer from "./components/Footer.jsx";
 import Modal from "./components/Modal.jsx";
-import CartModal from "./components/modals/CartModal.jsx";
-import WishlistModal from "./components/modals/WishlistModal.jsx";
-import ProductModal from "./components/modals/ProductModal.jsx";
-import SkinTestModal from "./components/modals/SkinTestModal.jsx";
-import TryOnModal from "./components/modals/TryOnModal";
 import { useDispatch, useSelector } from "react-redux";
 import { AppProvider } from "./context/AppContext.jsx";
 import { aiAnalyze } from "./api/Aianalyze";
 import { UserAuthApi } from "./api/userAuth";
 import { useLocation, useNavigate } from "react-router-dom";
 import ProductSeo from "./components/ProductSeo.jsx";
+import { onFocusRefresh } from "./utils/onFocusRefresh.js";
 import { Wishlist, cartList } from "./redux/slices/commonSlice.jsx";
 import {
   resetAuth,
@@ -24,6 +20,13 @@ import {
   selectAuthUser,
   selectIsLogin,
 } from "./redux/slices/authSlices.jsx";
+
+// Loaded when first opened, so the shop page starts with less JavaScript.
+const CartModal = lazy(() => import("./components/modals/CartModal.jsx"));
+const WishlistModal = lazy(() => import("./components/modals/WishlistModal.jsx"));
+const ProductModal = lazy(() => import("./components/modals/ProductModal.jsx"));
+const SkinTestModal = lazy(() => import("./components/modals/SkinTestModal.jsx"));
+const TryOnModal = lazy(() => import("./components/modals/TryOnModal"));
 
 const aiFields = { skinTest: "skinEnabled", tryOn: "lookEnabled" };
 
@@ -69,7 +72,8 @@ export default function App() {
       }
     };
     refresh();
-    const interval = window.setInterval(refresh, 30000);
+    // The availability stream reports changes at once; polling is only a fallback.
+    const interval = window.setInterval(refresh, 300000);
     const unsubscribe = aiAnalyze.subscribeAvailability((status) => {
       if (!active || typeof status?.skinEnabled !== "boolean" || typeof status?.lookEnabled !== "boolean") return;
       setAiAvailability((current) => current ? { ...current, ...status } : current);
@@ -163,10 +167,10 @@ export default function App() {
       }).catch(() => { /* Keep the current catalog during a refresh failure. */ });
     }
     refreshProducts();
-    window.addEventListener("focus", refreshProducts);
+    const stopRefresh = onFocusRefresh(refreshProducts);
     return () => {
       active = false;
-      window.removeEventListener("focus", refreshProducts);
+      stopRefresh();
     };
   }, []);
 
@@ -491,7 +495,9 @@ export default function App() {
               : "md"
         }
       >
-        {renderModal()}
+        <Suspense fallback={<p role="status" className="p-10 text-center text-sm text-muted">Loading…</p>}>
+          {renderModal()}
+        </Suspense>
       </Modal>
 
 

@@ -1,19 +1,21 @@
 
+import { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import App from "./App.jsx";
-import Login from "./pages/Login.jsx";
-import Register from "./pages/Register.jsx";
-import ForgotPassword from "./pages/ForgotPassword.jsx";
-import ResetPassword from "./pages/Resetpassword.jsx";
-import VerifyOTP from "./pages/VerifyOTP";
-import MarketingRewards from "./pages/MarketingRewards.jsx";
-import CmsContentPage from "./pages/CmsContentPage.jsx";
-import CmsBlogsPage from "./pages/CmsBlogsPage.jsx";
+const Login = lazy(() => import("./pages/Login.jsx"));
+const Register = lazy(() => import("./pages/Register.jsx"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.jsx"));
+const ResetPassword = lazy(() => import("./pages/Resetpassword.jsx"));
+const VerifyOTP = lazy(() => import("./pages/VerifyOTP"));
+const MarketingRewards = lazy(() => import("./pages/MarketingRewards.jsx"));
+const CmsContentPage = lazy(() => import("./pages/CmsContentPage.jsx"));
+const CmsBlogsPage = lazy(() => import("./pages/CmsBlogsPage.jsx"));
 
 export default function AppRoutes() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<div className="min-h-screen bg-cream" role="status" aria-label="Loading page" />}>
       <Routes>
         {/* One App instance for the home page and product pages, so it stays mounted between them. */}
         <Route element={<App />}>
@@ -32,6 +34,7 @@ export default function AppRoutes() {
         <Route path="/pages/:slug" element={<CmsContentPage />} />
 
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

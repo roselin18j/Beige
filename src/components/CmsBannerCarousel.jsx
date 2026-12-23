@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { sizedImage } from "../utils/imageUrl.js";
 
 export default function CmsBannerCarousel({ banners = [] }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -10,8 +11,8 @@ export default function CmsBannerCarousel({ banners = [] }) {
   if (!banners.length) return null;
   const banner = banners[activeIndex];
   const image = <picture>
-    {banner.mobileImage && <source media="(max-width: 767px)" srcSet={banner.mobileImage} />}
-    <img src={banner.desktopImage} alt={banner.title || "Beige promotion"} className="h-[240px] w-full object-cover sm:h-[360px]" />
+    {banner.mobileImage && <source media="(max-width: 767px)" srcSet={sizedImage(banner.mobileImage, 800)} />}
+    <img src={sizedImage(banner.desktopImage, 1600)} alt={banner.title || "Beige promotion"} className="h-[240px] w-full object-cover sm:h-[360px]" />
   </picture>;
   return <section aria-label="Current promotions" className="relative overflow-hidden bg-[#eee5db]">
     {banner.link ? <a href={banner.link} aria-label={banner.title || "View promotion"}>{image}</a> : image}

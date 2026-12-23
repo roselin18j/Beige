@@ -27,9 +27,9 @@ export default function LookRecipes({ recipes, categories = [], isLogin, onAdded
     const remaining = recipe.steps.filter(({ role }) => !ownedRoles.includes(role));
     const available = remaining.some(({ product }) => product) && remaining.every(({ hasProduct, required, product }) =>
       !hasProduct || required === false || product);
-    return <details key={recipe.slug} className="rounded border border-line bg-white p-3">
+    return <details key={recipe.slug} className="rounded-xl border border-line bg-white p-4">
       <summary className="cursor-pointer text-sm font-medium">{recipe.name}{recipe.featured ? " · Featured" : ""}</summary>
-      {recipe.coverImage && <img src={recipe.coverImage} alt="" loading="lazy" className="mt-3 max-h-48 w-full object-cover" />}
+      {recipe.coverImage && <img src={recipe.coverImage} alt="" loading="lazy" className="mt-3 max-h-48 w-full rounded-xl object-cover" />}
       {recipe.inspiredBy && <p className="mt-2 text-sm">Inspired by {recipe.inspiredBy}</p>}
       {recipe.description && <p className="mt-2 text-sm">{recipe.description}</p>}
       {(recipe.difficulty || recipe.minutes) && <p className="mt-2 text-xs text-muted">
@@ -62,7 +62,7 @@ export default function LookRecipes({ recipes, categories = [], isLogin, onAdded
       </ol>
       <button type="button" onClick={() => addKit(recipe)}
         disabled={!available || Boolean(busy)}
-        className="mt-3 border border-mocha px-3 py-2 text-sm disabled:opacity-50">
+        className="btn-primary mt-4 disabled:opacity-50">
         {busy === recipe.slug ? "Adding…" : available ? "Add look kit to bag" : "Kit unavailable"}
       </button>
     </details>;

@@ -105,7 +105,7 @@ export default function MarketingRewards() {
                     {coupon.code}<Copy size={16} />
                   </button>
                   {coupon.minOrderValue > 0 && <p className="mt-3 text-xs text-[#786b5c]">Minimum order: {money(coupon.minOrderValue)}</p>}
-                  <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-[#8a7b69]">
+                  <div className="mt-3 flex flex-wrap gap-2 text-xs text-[#8a7b69]">
                     {coupon.firstOrderOnly && <span className="rounded bg-[#f7f0e8] px-2 py-1">First order only</span>}
                     {coupon.totalUsageLimit && <span className="rounded bg-[#f7f0e8] px-2 py-1">Limited uses</span>}
                     {coupon.validTo && <span className="rounded bg-[#f7f0e8] px-2 py-1">Ends {date(coupon.validTo)}</span>}

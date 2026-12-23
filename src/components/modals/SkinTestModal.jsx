@@ -360,7 +360,7 @@ export default function SkinTestModal() {
 
         <div
           data-drag-handle
-          className="flex cursor-grab  max-[550px]:hidden touch-none justify-end pr-2 text-[#A58B70] active:cursor-grabbing"
+          className="flex cursor-grab  max-[550px]:hidden touch-none justify-end pr-2 text-[#80664c] active:cursor-grabbing"
         >
           <GripHorizontal size={23} strokeWidth={1.3} />
         </div>
@@ -375,9 +375,9 @@ export default function SkinTestModal() {
               return (
                 <div
                   key={label}
-                  className={`flex items-center gap-2 text-xs max-[768px]:text-[10px] max-[768px]:gap-1 ${active || completed
+                  className={`flex items-center gap-2 text-xs max-[768px]:gap-1 ${active || completed
                     ? "font-medium text-[#72543D]"
-                    : "text-[#A58B70]"
+                    : "text-[#80664c]"
                     }`}
                 >
                   <span
@@ -401,7 +401,7 @@ export default function SkinTestModal() {
       {showProfile ? (
         <>
           <main className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 max-[768px]:px-3 max-[768px]:pb-6">
-            <p className="mb-3 mt-7 max-[991px]:mt-4 max-[768px]:mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#72543D]">
+            <p className="mb-3 mt-7 max-[991px]:mt-4 max-[768px]:mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#72543D]">
               Your care profile
             </p>
 
@@ -411,8 +411,8 @@ export default function SkinTestModal() {
 
             {/* PROFILE CARDS */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
-                <p className="text-xs text-[#806D5B]">
+              <div className="rounded-xl border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
+                <p className="text-xs text-muted">
                   Skin type
                 </p>
 
@@ -424,8 +424,8 @@ export default function SkinTestModal() {
                 )}
               </div>
 
-              <div className="border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
-                <p className="text-xs text-[#806D5B]">
+              <div className="rounded-xl border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
+                <p className="text-xs text-muted">
                   Hair type · AI analysis
                 </p>
 
@@ -433,13 +433,13 @@ export default function SkinTestModal() {
                   {hairType}
                 </h3>
 
-                <p className="mt-3 text-xs text-[#806D5B]">
+                <p className="mt-3 text-xs text-muted">
                   Scalp: {scalpType}
                 </p>
               </div>
 
-              <div className="border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
-                <p className="text-xs text-[#806D5B]">
+              <div className="rounded-xl border border-[#E2D4C3] bg-[#F5EEE2] p-4 max-[881px]:p-3">
+                <p className="text-xs text-muted">
                   Skin tone · AI analysis
                 </p>
 
@@ -451,12 +451,12 @@ export default function SkinTestModal() {
 
             {/* SUMMARIES */}
             {skinSummary && (
-              <p className="text-sm leading-6 text-[#806D5B] mt-3">
+              <p className="text-sm leading-6 text-muted mt-3">
                 {skinSummary}
               </p>
             )}
             {hairSummary && (
-              <p className="text-sm leading-6 text-[#806D5B] mt-2">
+              <p className="text-sm leading-6 text-muted mt-2">
                 {hairSummary}
               </p>
             )}
@@ -473,7 +473,7 @@ export default function SkinTestModal() {
                   <p key={text} className="border-l-2 border-[#A58B70] pl-2 text-sm text-[#3F352D]">{text}</p>
                 ))}
                 {safety.messages?.map((text) => (
-                  <p key={text} className="text-xs text-[#806D5B]">{text}</p>
+                  <p key={text} className="text-xs text-muted">{text}</p>
                 ))}
               </div>
             )}
@@ -484,12 +484,12 @@ export default function SkinTestModal() {
                 <h3 className="text-sm font-medium mb-2">Visible concerns</h3>
                 <ul className="space-y-2">
                   {visibleConcerns.map((concern) => (
-                    <li key={concern.key} className="border border-[#E2D4C3] p-3 text-sm">
+                    <li key={concern.key} className="rounded-xl border border-[#E2D4C3] p-3 text-sm">
                       <p className="font-medium text-[#3F352D]">
                         {concern.icon && <span aria-hidden="true">{concern.icon} </span>}
                         {concern.concern}{concern.severity && ` · Estimated ${concern.severity.toLowerCase()}`}
                       </p>
-                      <p className="text-xs capitalize text-[#806D5B]">
+                      <p className="text-xs capitalize text-muted">
                         {concern.confidence === "self-reported" ? "Self-reported" : concern.confidence + " confidence"}
                       </p>
                       {concern.observation && <p className="mt-2">{concern.observation}</p>}
@@ -510,7 +510,7 @@ export default function SkinTestModal() {
               products={availableProducts} onSelect={setRoutineKey} />}
             {((!routine && (morningRoutine.length > 0 || nightRoutine.length > 0)) ||
               hairCareRoutine.length > 0) && (
-                <div className="mt-5 border border-[#E2D4C3] bg-[#F0E6D6] px-4 py-4 text-sm leading-6 text-[#806D5B]">
+                <div className="mt-5 rounded-xl border border-[#E2D4C3] bg-[#F0E6D6] px-4 py-4 text-sm leading-6 text-muted">
                   {!routine && morningRoutine.length > 0 && (
                     <div className="mb-2">
                       <p className="font-medium text-[#3F352D]">
@@ -550,7 +550,7 @@ export default function SkinTestModal() {
 
             {/* GENERAL ADVICE */}
             {generalAdvice.length > 0 && (
-              <div className="mt-3 border-l border-[#A58B70] pl-3 text-xs leading-5 text-[#806D5B]">
+              <div className="mt-3 border-l border-[#A58B70] pl-3 text-xs leading-5 text-muted">
                 <ul className="list-disc pl-4">
                   {generalAdvice.map((advice, i) => (
                     <li key={i}>{advice}</li>
@@ -565,7 +565,7 @@ export default function SkinTestModal() {
             </h3>
 
             {dynamicProducts.length === 0 && (
-              <p className="text-sm text-[#806D5B]">
+              <p className="text-sm text-muted">
                 {skinTexts?.noRecommendations || "No product recommendations available yet."}
               </p>
             )}
@@ -573,7 +573,7 @@ export default function SkinTestModal() {
             {dynamicProducts.length > 1 && (
               <button type="button" onClick={() => handleAddToBag(dynamicProducts)}
                 disabled={addingProducts || dynamicProducts.every((product) => addedProducts.includes(String(product._id)))}
-                className="mb-3 border border-[#72543D] px-4 py-2 text-sm disabled:opacity-50">
+                className="mb-3 rounded-full border border-[#72543D] px-4 py-2 text-sm disabled:opacity-50">
                 {addingProducts ? "Adding…" : "Add routine to bag"}
               </button>
             )}
@@ -592,7 +592,7 @@ export default function SkinTestModal() {
                   </h4>
 
                   <div className="mt-3 flex items-start justify-between gap-4">
-                    <p className="flex-1 text-xs leading-5 text-[#806D5B]">
+                    <p className="flex-1 text-xs leading-5 text-muted">
                       {product.description}
                     </p>
 
@@ -616,13 +616,13 @@ export default function SkinTestModal() {
                   </p>
 
                   {product.reason && (
-                    <p className="mt-1 text-xs leading-5 text-[#806D5B] italic">
+                    <p className="mt-1 text-xs leading-5 text-muted italic">
                       {product.reason}
                     </p>
                   )}
 
                   {product.ingredientMatches?.map(({ concern, ingredients }) => (
-                    <p key={concern} className="mt-1 text-xs text-[#806D5B]">
+                    <p key={concern} className="mt-1 text-xs text-muted">
                       {concern} ingredient match · {ingredients.join(", ")}
                     </p>
                   ))}
@@ -632,7 +632,7 @@ export default function SkinTestModal() {
                   ))}
 
                   {product.usage && (
-                    <p className="mt-1 text-xs leading-5 text-[#806D5B]">
+                    <p className="mt-1 text-xs leading-5 text-muted">
                       Usage: {product.usage}
                     </p>
                   )}
@@ -641,30 +641,30 @@ export default function SkinTestModal() {
             })}
 
             {lowConfidence && (AnalysisResult?.lowConfidenceText || skinTexts?.lowConfidence) && (
-              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult?.lowConfidenceText || skinTexts.lowConfidence}</p>
+              <p className="mt-3 text-sm text-muted">{AnalysisResult?.lowConfidenceText || skinTexts.lowConfidence}</p>
             )}
             {aiAvailability?.rescanDays && (
-              <p className="mt-3 text-sm text-[#806D5B]">
+              <p className="mt-3 text-sm text-muted">
                 Re-scan in about {aiAvailability.rescanDays} days to track your progress
                 {savedScanId ? "; your result is saved to your account." : "."}
               </p>
             )}
             {AnalysisResult?.noRecommendationsText && (
-              <p className="mt-3 text-sm text-[#806D5B]">{AnalysisResult.noRecommendationsText}</p>
+              <p className="mt-3 text-sm text-muted">{AnalysisResult.noRecommendationsText}</p>
             )}
             {disclaimer && (
-              <p className="mt-3 text-xs leading-5 text-[#806D5B]">
+              <p className="mt-3 text-xs leading-5 text-muted">
                 {disclaimer}
               </p>
             )}
 
             {hairCondition && hairCondition !== "Not assessed" && (
-              <div className="mt-2 border-l border-[#A58B70] pl-3 text-xs leading-5 text-[#806D5B]">
+              <div className="mt-2 border-l border-[#A58B70] pl-3 text-xs leading-5 text-muted">
                 Hair condition: {hairCondition}
               </div>
             )}
 
-            <div className="mt-2 border-l border-[#A58B70] pl-3 text-xs leading-5 text-[#806D5B]">
+            <div className="mt-2 border-l border-[#A58B70] pl-3 text-xs leading-5 text-muted">
               These are cosmetic care suggestions, not a diagnosis. For
               persistent irritation or scalp symptoms, consult a qualified
               professional.
@@ -688,7 +688,7 @@ export default function SkinTestModal() {
           <main className="min-h-0 flex-1 overflow-y-auto px-6 pb-8 max-[768px]:px-3 max-[768px]:pb-6">
             {step === 1 && (
               <>
-                <p className="mb-6 max-[768px]:mb-4 text-sm leading-6 text-[#806D5B]">
+                <p className="mb-6 max-[768px]:mb-4 text-sm leading-6 text-muted">
                   {skinTexts?.intro || "Tell us how your skin feels during an ordinary day."}
                 </p>
 
@@ -722,7 +722,7 @@ export default function SkinTestModal() {
                         ))}
                       </div> : (
                         <input type="text" aria-label={item.question} maxLength={500}
-                          className="w-full border border-[#E2D4C3] p-3 text-sm"
+                          className="w-full rounded-xl border border-[#E2D4C3] p-3 text-sm"
                           placeholder="Ingredient names separated by commas, or None"
                           value={answers[`1-${index}`] || ""}
                           onChange={(event) => handleAnswer(index, event.target.value)} />
@@ -735,7 +735,7 @@ export default function SkinTestModal() {
 
             {step === 2 && (
               <>
-                <p className="mb-8 text-sm leading-6 text-[#806D5B]">
+                <p className="mb-8 text-sm leading-6 text-muted">
                   Tell us about your natural hair and everyday routine.
                 </p>
 
@@ -810,7 +810,7 @@ export default function SkinTestModal() {
             {/* <button
               type="button"
               onClick={handleContinue}
-              className="bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330]"
+              className="rounded-full bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330]"
             >
               {step === 1
                 ? "Continue to hair test"
@@ -825,7 +825,7 @@ export default function SkinTestModal() {
               type="button"
               onClick={handleContinue}
               disabled={loading || (step === 3 && !consent)}
-              className={`bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330] flex items-center justify-center gap-2 ${loading ? "cursor-not-allowed opacity-70" : ""
+              className={`rounded-full bg-[#72543D] px-7 py-4 max-[768px]:px-3 max-[768px]:py-3 text-xs text-white transition hover:bg-[#5D4330] flex items-center justify-center gap-2 ${loading ? "cursor-not-allowed opacity-70" : ""
                 }`}
             >
               {loading ? (

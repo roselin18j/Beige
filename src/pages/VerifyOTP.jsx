@@ -204,7 +204,7 @@ export default function VerifyOTP() {
         <button
           type="submit"
           disabled={loading || otp.some((digit) => !digit)}
-          className="w-full bg-mocha py-4 text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Verifying..." : "Verify OTP"}
         </button>

@@ -1,48 +1,45 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cmsApi } from "../api/cms";
+import { useOptionalAppContext } from "../context/AppContext.jsx";
 
 export default function Footer() {
+  const store = useOptionalAppContext();
   const [pages, setPages] = useState([]);
   useEffect(() => {
     let mounted = true;
     cmsApi.pages().then((result) => { if (mounted) setPages(result?.pages || []); }).catch(() => {});
     return () => { mounted = false; };
   }, []);
+  const shop = (name) => {
+    store.setCategory(name);
+    document.getElementById("shop")?.scrollIntoView({ block: "start" });
+  };
+  const linkClass = "text-left text-[15px] text-[#e7d9ca] hover:text-white hover:underline";
   return (
-    <footer className="flex flex-wrap items-center gap-x-8 gap-y-4 max-md:gap-y-2 bg-[#fffdfa] px-[5.5%] py-8 max-md:flex-col max-md:text-center max-[1025px]:px-[20px]">
-      {/* Logo */}
-      <div className="max-md:text-center">
-        <div className="font-serif text-[30px] font-light leading-none tracking-[-1px] text-mocha">
-          Beige
+    <footer className="bg-[#3b2d22] text-white">
+      <div className="page-shell grid gap-10 py-14 max-sm:py-10 md:grid-cols-[2fr_1fr_1fr]">
+        <div>
+          <p className="font-serif text-[34px] leading-none">Beige</p>
+          <p className="mt-4 max-w-[26em] text-[15px] leading-relaxed text-[#e7d9ca]">Skin. Body. Hair. Your everyday care.</p>
         </div>
-        <span className="mt-2 block text-[9px] tracking-[2px] text-mocha">
-          YOUR DAILY RITUALS
-        </span>
+        <nav aria-label="Shop categories" className="flex flex-col items-start gap-3">
+          <h2 className="text-[15px] font-semibold">Shop</h2>
+          {!store && <Link to="/" className={linkClass}>All products</Link>}
+          {store?.categories.map((name) => <button key={name} type="button" onClick={() => shop(name)} className={linkClass}>{name}</button>)}
+          <Link to="/rewards" className={linkClass}>Offers &amp; rewards</Link>
+        </nav>
+        <nav aria-label="Information pages" className="flex flex-col items-start gap-3">
+          <h2 className="text-[15px] font-semibold">Information</h2>
+          {pages.map((page) => <Link key={page._id || page.slug} to={`/pages/${page.slug}`} className={linkClass}>{page.title}</Link>)}
+          <Link to="/blogs" className={linkClass}>Journal</Link>
+        </nav>
       </div>
-
-      {/* Tagline */}
-      <p className="text-[11px] text-muted">
-        Skin. Body. Hair. Your everyday care.
-      </p>
-
-      <nav aria-label="Information pages" className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-muted">
-        {pages.map((page) => <Link key={page._id || page.slug} to={`/pages/${page.slug}`} className="hover:text-mocha">{page.title}</Link>)}
-        <Link to="/blogs" className="hover:text-mocha">Journal</Link>
-      </nav>
-
-      {/* Copyright */}
-      <span className="text-[11px] text-muted">
-        © {new Date().getFullYear()} Beige · Store preview
-      </span>
-
-      {/* Payments - pushed to the far right on desktop */}
-      <span className="text-[11px] text-muted md:ml-auto">
-        Payments powered by{" "}
-        <b className="text-[14px] font-bold italic tracking-tight text-ink">
-          Razorpay
-        </b>
-      </span>
+      <div className="border-t border-white/15">
+        <p className="page-shell flex flex-wrap justify-between gap-3 py-5 text-[13px] text-[#e7d9ca]">
+          <span>© {new Date().getFullYear()} Beige</span><span>Payments powered by Razorpay</span>
+        </p>
+      </div>
     </footer>
   );
 }

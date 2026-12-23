@@ -131,7 +131,7 @@ export default function Login() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full bg-mocha py-4 text-white transition hover:bg-ink"
+            className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink"
           >
             Logout
           </button>
@@ -160,7 +160,7 @@ export default function Login() {
             value={formik.values.email}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
-            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+            className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
           />
 
           {formik.touched.email && formik.errors.email && (
@@ -184,7 +184,7 @@ export default function Login() {
               value={formik.values.password}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
+              className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
             />
 
             <button
@@ -215,7 +215,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-mocha py-4 text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>

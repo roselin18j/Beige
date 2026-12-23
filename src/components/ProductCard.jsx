@@ -1,6 +1,6 @@
 
 import { money } from "../data/products.js";
-import { Heart, ShoppingBag, Plus } from "lucide-react";
+import { Heart, Star } from "lucide-react";
 import { Wishlist } from "../redux/slices/commonSlice.jsx";
 import { useDispatch, useSelector } from "react-redux";
 import { selectAuthUser, selectIsLogin } from "../redux/slices/authSlices.jsx";
@@ -9,11 +9,15 @@ import { toast } from "sonner";
 import { useAppContext } from "../context/AppContext.jsx";
 import { applyOffer } from "../utils/offers.js";
 import VariantSwatch from "./VariantSwatch.jsx";
+import { imageSet, sizedImage } from "../utils/imageUrl.js";
 
 export function ProductArt({ product }) {
   return (
     <img
-      src={product.image}
+      src={sizedImage(product.image, 600)}
+      srcSet={imageSet(product.image, [300, 450, 600, 900])}
+      sizes="(min-width: 1024px) 300px, 46vw"
+      decoding="async"
       alt={product.name}
       loading="lazy"
       onError={(event) => {
@@ -73,142 +77,68 @@ export default function ProductCard({ product: p, saved }) {
     }
   };
 
+  const soldOut = p.variants.length > 0 && p.variants.every(({ stock }) => stock <= 0);
+  const optionText = shades.length
+    ? `${shades.length} ${shades.length === 1 ? "shade" : "shades"}`
+    : p.variants.map(({ label }) => label).filter((label) => label !== "Default").join(" / ");
+
   return (
-    <article className="group min-w-0">
-      {/* Image */}
-      <div className="relative overflow-hidden">
-        <button
-          type="button"
-          onClick={() => open("product", p.id)}
-          aria-label={`View ${p.name}`}
-          className="relative flex aspect-square w-full items-center justify-center overflow-hidden bg-[#f1e8dc]"
-        >
-          {p.tag && (
-            <span className="absolute top-2 left-2 z-10 bg-white/90 px-2 py-1 text-[9px] tracking-wide text-mocha">
-              {p.tag}
-            </span>
-          )}
-
-          {showDeal && (
-            <span className="absolute bottom-2 left-2 z-10 bg-rose px-2 py-1 text-[9px] tracking-wide text-white">
-              {deal.label}
-            </span>
-          )}
-
+    <article className="group flex min-w-0 flex-col">
+      <div className="relative overflow-hidden rounded-2xl bg-[#f4ede3]">
+        <button type="button" onClick={() => open("product", p.id)} aria-label={`View ${p.name}`} className="block aspect-square w-full overflow-hidden">
           <ProductArt product={p} />
-
-          <span className="absolute inset-x-0 bottom-0 translate-y-full bg-mocha/90 py-3 text-center text-[10px] tracking-wide text-white transition-transform duration-300 group-hover:translate-y-0">
-            Discover product
-            <Plus size={12} className="ml-1 inline" />
-          </span>
         </button>
-
-
-
-
-
-
-
-
-
-
-        {/* Wishlist */}
-        <button
-          type="button"
-          onClick={() => handleHeart(p)}
-          aria-label={`Save ${p.name}`}
-          aria-pressed={saved}
-          className={`absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-white/90 transition-colors ${saved ? "text-rose" : "text-mocha hover:text-rose"
-            }`}
-        >
-          <Heart
-            size={15}
-            strokeWidth={1.5}
-            fill={saved ? "currentColor" : "none"}
-          />
-        </button>
-      </div>
-
-      {/* Category and options */}
-      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-muted">
-        <span className="truncate">{p.category}</span>
-        <span className="shrink-0">{p.variants.length} options</span>
-      </div>
-
-      {/* Name */}
-      <button
-        type="button"
-        onClick={() => open("product", p.id)}
-        className="mt-1 block w-full text-left font-serif text-[13px] leading-snug text-ink transition-colors hover:text-mocha"
-      >
-        {p.name}
-      </button>
-
-      {/* Variant colors or sizes */}
-      <div className="mt-2 flex min-h-4 items-center gap-2 text-[10px] text-muted">
-        {shades.length ? (
-          <>
-            <div className="flex items-center gap-1">
-              {shades.map((variant) => (
-                <VariantSwatch key={variant.id} color={variant.color} image={variant.swatchUrl}
-                  title={variant.shadeCode ? `${variant.label} · ${variant.shadeCode}` : variant.label} />
-              ))}
-            </div>
-            <span>{shades.length} {shades.length === 1 ? "shade" : "shades"}</span>
-          </>
-        ) : (
-          <span>{p.variants.map((variant) => variant.label).join(" / ")}</span>
-        )}
-      </div>
-
-      {/* Offer details: only when the product has an offer */}
-      {showDeal && (
-        <div className="mt-2 border border-rose/20 bg-rose/5 px-2 py-1.5 text-[10px] text-ink">
-          <div className="font-medium">{deal.name}</div>
-          <div className="flex flex-wrap items-center gap-x-2 text-muted">
-            <span>Save {money(deal.discount)}</span>
-            {Number(p.minItems) > 1 && <span>Min {p.minItems} items</span>}
-            {p.offerValidTo && (
-              <span>
-                Ends{" "}
-                {new Date(p.offerValidTo).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                })}
-              </span>
-            )}
-          </div>
+        <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1.5 text-[12px] font-semibold">
+          {soldOut && <span className="rounded-full bg-ink px-2.5 py-1 text-white">Sold out</span>}
+          {showDeal && <span className="rounded-full bg-[#9c4f3c] px-2.5 py-1 text-white">{deal.label}</span>}
+          {p.tag && <span className="rounded-full bg-white/95 px-2.5 py-1 text-mocha">{p.tag}</span>}
         </div>
-      )}
+        <button type="button" onClick={() => handleHeart(p)} aria-label={`Save ${p.name}`} aria-pressed={saved}
+          className={`absolute right-2.5 top-2.5 flex size-10 items-center justify-center rounded-full bg-white/95 shadow-sm transition ${saved ? "text-[#9c4f3c]" : "text-mocha hover:text-[#9c4f3c]"}`}>
+          <Heart size={18} strokeWidth={1.6} fill={saved ? "currentColor" : "none"} />
+        </button>
+      </div>
 
-      {/* Price and add */}
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
-        <div className="flex items-center gap-1">
-          <span className="text-[9px] text-muted">From</span>
-          {showDeal ? (
-            <>
-              <strong className="text-[11px] font-medium text-rose">
-                {money(deal.final)}
-              </strong>
-              <span className="text-[10px] text-muted line-through">
-                {money(startingPrice)}
-              </span>
-            </>
-          ) : (
-            <strong className="text-[11px] font-medium text-ink">
-              {money(startingPrice)}
-            </strong>
+      <div className="flex flex-1 flex-col pt-3.5">
+        <div className="flex items-center justify-between gap-2 text-[13px] text-muted">
+          <span className="truncate">{p.category}</span>
+          {p.reviewCount > 0 && (
+            <span className="flex shrink-0 items-center gap-1" aria-label={`Rated ${p.averageRating.toFixed(1)} from ${p.reviewCount} reviews`}>
+              <Star size={13} fill="currentColor" className="text-[#b9853a]" />{p.averageRating.toFixed(1)} ({p.reviewCount})
+            </span>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={() => open("product", p.id)}
-          className="flex items-center gap-1 whitespace-nowrap text-[10px] text-muted transition-colors hover:text-mocha"
-        >
-          <ShoppingBag size={12} strokeWidth={1.5} />
-          Select option
+        <button type="button" onClick={() => open("product", p.id)}
+          className="mt-1 line-clamp-2 text-left text-[15px] font-medium leading-snug text-ink hover:underline sm:text-[16px]">
+          {p.name}
         </button>
+        <div className="mt-2 flex min-h-5 items-center gap-2 text-[13px] text-muted">
+          {shades.slice(0, 5).map((variant) => (
+            <VariantSwatch key={variant.id} color={variant.color} image={variant.swatchUrl} className="size-4"
+              title={variant.shadeCode ? `${variant.label} · ${variant.shadeCode}` : variant.label} />
+          ))}
+          <span className="truncate">{optionText}</span>
+        </div>
+        {showDeal && (
+          <p className="mt-2 text-[13px] leading-snug text-[#9c4f3c]">
+            {[deal.name, Number(p.minItems) > 1 && `min ${p.minItems} items`,
+              p.offerValidTo && `ends ${new Date(p.offerValidTo).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`]
+              .filter(Boolean).join(" · ")}
+          </p>
+        )}
+
+        {/* mt-auto keeps prices on one line across a row */}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+          <p className="flex items-baseline gap-1.5">
+            {p.variants.length > 1 && <span className="text-[13px] text-muted">From</span>}
+            <strong className="text-[17px] font-semibold text-ink">{money(showDeal ? deal.final : startingPrice)}</strong>
+            {showDeal && <s className="text-[13px] text-muted">{money(startingPrice)}</s>}
+          </p>
+          <button type="button" onClick={() => open("product", p.id)}
+            className="min-h-9 rounded-full border border-mocha px-4 text-[13px] font-medium text-mocha transition hover:bg-mocha hover:text-white max-sm:w-full">
+            {soldOut ? "View" : "Shop now"}
+          </button>
+        </div>
       </div>
     </article>
   );

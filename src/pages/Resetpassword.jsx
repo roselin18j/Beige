@@ -73,7 +73,7 @@ export default function ResetPassword() {
       >
         <Link
           to="/forgot-password"
-          className="block w-full bg-mocha py-4 text-center text-white transition hover:bg-ink"
+          className="block w-full rounded-full bg-mocha py-3.5 text-center font-medium text-white transition hover:bg-ink"
         >
           Request a new link
         </Link>
@@ -102,7 +102,7 @@ export default function ResetPassword() {
               value={formik.values.password}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              className="w-full border border-line bg-white px-4 py-3.5 pr-12 outline-none transition focus:border-mocha"
+              className="w-full rounded-xl border border-line bg-white px-4 py-3.5 pr-12 outline-none transition focus:border-mocha"
             />
 
             <button
@@ -144,7 +144,7 @@ export default function ResetPassword() {
               value={formik.values.confirmPassword}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              className="w-full border border-line bg-white px-4 py-3.5 pr-12 outline-none transition focus:border-mocha"
+              className="w-full rounded-xl border border-line bg-white px-4 py-3.5 pr-12 outline-none transition focus:border-mocha"
             />
 
             <button
@@ -175,7 +175,7 @@ export default function ResetPassword() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-mocha py-4 text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Updating..." : "Update password"}
         </button>

@@ -9,6 +9,7 @@ import { cartList, getProductPrice } from "../../redux/slices/commonSlice.jsx";
 import { useAppContext } from "../../context/AppContext.jsx";
 import { commonApi } from "../../api/common.js";
 import VariantSwatch from "../VariantSwatch.jsx";
+import { sizedImage } from "../../utils/imageUrl.js";
 
 export default function ProductModal({ productId, scanId }) {
   const {
@@ -231,7 +232,7 @@ export default function ProductModal({ productId, scanId }) {
       <button
         type="button"
         onClick={onClose}
-        className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-full bg-white/80"
+        className="absolute right-4 top-4 z-10 flex size-11 items-center justify-center rounded-full bg-white shadow-sm"
         aria-label="Close product details"
       >
         <X size={20} />
@@ -239,16 +240,16 @@ export default function ProductModal({ productId, scanId }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="flex flex-col lg:flex-row lg:items-stretch">
-          <div className="relative aspect-[4/3] w-full shrink-0 bg-cream lg:aspect-auto lg:min-h-[480px] lg:w-1/2">
+          <div className="relative aspect-square w-full shrink-0 bg-[#f4ede3] max-lg:max-h-[46vh] lg:aspect-auto lg:min-h-[540px] lg:w-1/2">
             <img
-              src={product.image}
+              src={sizedImage(product.image, 1000)}
               alt={product.name}
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-contain lg:object-cover"
             />
           </div>
 
           <div className="flex flex-col justify-center p-6 sm:p-8 lg:w-1/2">
-            <p className="mb-3 text-xs tracking-[0.2em] text-muted">
+            <p className="eyebrow mb-3">
               {product.tag || product.category}
             </p>
 
@@ -275,7 +276,7 @@ export default function ProductModal({ productId, scanId }) {
                       }
                       setQuantity(1);
                     }}
-                    className={`flex items-center gap-2 border px-4 py-2 text-xs transition ${selectedVariant.id === variant.id
+                    className={`flex min-h-11 items-center gap-2 rounded-xl border px-4 text-[14px] transition ${selectedVariant.id === variant.id
                         ? "border-mocha bg-mocha text-white"
                         : "border-line text-ink hover:border-mocha"
                       } ${variant.stock <= 0 ? "cursor-not-allowed opacity-40" : ""}`}
@@ -306,18 +307,18 @@ export default function ProductModal({ productId, scanId }) {
               {hasOffer ? (
                 <>
                   <div className="flex flex-wrap items-center gap-3">
-                    <p className="font-serif text-2xl text-rose">
+                    <p className="text-[26px] font-semibold text-[#9c4f3c]">
                       {money(unitPrice)}
                     </p>
                     <span className="text-base text-muted line-through">
                       {money(serverPrice.price)}
                     </span>
-                    <span className="bg-rose px-2 py-1 text-[10px] tracking-wide text-white">
+                    <span className="rounded-full bg-[#9c4f3c] px-2.5 py-1 text-xs font-semibold text-white">
                       {offerBadge}
                     </span>
                   </div>
 
-                  <div className="mt-3 border border-rose/20 bg-rose/5 px-3 py-2 text-xs text-ink">
+                  <div className="mt-3 rounded-xl bg-rose/10 px-3.5 py-2.5 text-xs text-ink">
                     <div className="font-medium">{serverPrice.offerName}</div>
                     <div className="text-muted">
                       You save {money(serverPrice.totalDiscount)}
@@ -334,13 +335,13 @@ export default function ProductModal({ productId, scanId }) {
                   </div>
                 </>
               ) : (
-                <p className="font-serif text-2xl">{money(unitPrice)}</p>
+                <p className="text-[26px] font-semibold text-ink">{money(unitPrice)}</p>
               )}
             </div>
 
-            <div className="my-6 h-px bg-line" />
+            <div className="my-5 h-px bg-line" />
 
-            {product.description && <p className="text-sm leading-7 text-muted">{product.description}</p>}
+            {product.description && <p className="text-[15px] leading-relaxed text-muted">{product.description}</p>}
             {product.howToUse && (
               <details className="mt-3 text-sm text-muted">
                 <summary className="cursor-pointer font-medium text-ink">How to use</summary>
@@ -502,7 +503,7 @@ export default function ProductModal({ productId, scanId }) {
                   maxLength={3000}
                   rows={3}
                   placeholder="How did this product work for you?"
-                  className="mt-3 w-full resize-y border border-line px-3 py-2 text-sm text-ink outline-none focus:border-mocha"
+                  className="mt-3 w-full resize-y rounded-xl border border-line px-3.5 py-2.5 text-sm text-ink outline-none focus:border-mocha"
                   required
                 />
                 <div className="mt-3 flex items-center justify-between gap-3">

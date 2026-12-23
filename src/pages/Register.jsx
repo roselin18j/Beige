@@ -136,7 +136,7 @@ export default function Register() {
             value={formik.values.name}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
-            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+            className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
           />
 
           {formik.touched.name && formik.errors.name && (
@@ -160,7 +160,7 @@ export default function Register() {
             value={formik.values.email}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
-            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+            className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
           />
 
           {formik.touched.email && formik.errors.email && (
@@ -182,7 +182,7 @@ export default function Register() {
             value={formik.values.referralCode}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
-            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+            className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
           />
         </div>
 
@@ -201,7 +201,7 @@ export default function Register() {
               value={formik.values.password}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
+              className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
             />
 
             <button
@@ -243,7 +243,7 @@ export default function Register() {
               value={formik.values.confirmPassword}
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
+              className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 pr-12 outline-none transition focus:border-mocha"
             />
 
             <button
@@ -267,7 +267,7 @@ export default function Register() {
         <button
           type="submit"
           disabled={loading || formik.isSubmitting}
-          className="w-full bg-mocha py-4 text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading || formik.isSubmitting
             ? "Creating account..."

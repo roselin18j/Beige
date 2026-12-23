@@ -90,7 +90,7 @@ export default function ForgotPassword() {
             value={formik.values.email}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
-            className="w-full border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
+            className="w-full rounded-xl border border-line bg-white px-4 py-3.5 max-md:py-2.5 outline-none transition focus:border-mocha"
           />
 
           {formik.touched.email && formik.errors.email && (
@@ -103,7 +103,7 @@ export default function ForgotPassword() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-mocha py-4 max-md:py-2.5 text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-full bg-mocha py-3.5 font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Sending..." : "Reset password"}
         </button>

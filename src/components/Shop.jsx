@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import ProductCard from "./ProductCard.jsx";
 import { money } from "../data/products";
+import { sizedImage } from "../utils/imageUrl.js";
 import { useAppContext } from "../context/AppContext.jsx";
 
 const tagFilters = [
@@ -10,6 +11,15 @@ const tagFilters = [
   { key: "looks", label: "Look" },
 ];
 const defaultFilters = { skinTypes: "", concerns: "", looks: "", maxPrice: "", rating: "" };
+const sorters = {
+  price_low: (a, b) => a.price - b.price,
+  price_high: (a, b) => b.price - a.price,
+  rating: (a, b) => b.averageRating - a.averageRating || b.reviewCount - a.reviewCount,
+};
+export const gridColumns = {
+  2: "grid-cols-2", 3: "grid-cols-2 lg:grid-cols-3", 4: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
+  5: "grid-cols-2 md:grid-cols-3 lg:grid-cols-5", 6: "grid-cols-2 md:grid-cols-3 lg:grid-cols-6",
+};
 const displayTag = (value) => value.toLowerCase().replace(/[_-]/g, " ");
 
 export default function Shop({ section = {} }) {
@@ -24,18 +34,21 @@ export default function Shop({ section = {} }) {
     wishlist,
   } = useAppContext();
   const [filters, setFilters] = useState(defaultFilters);
-  const products = visibleProducts.filter((product) =>
+  const [showFilters, setShowFilters] = useState(false);
+  const [sort, setSort] = useState("");
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const matching = visibleProducts.filter((product) =>
     tagFilters.every(({ key }) => !filters[key] || product[key].includes(filters[key])) &&
     (!filters.maxPrice || product.price <= Number(filters.maxPrice)) &&
     (!filters.rating || product.averageRating >= Number(filters.rating))
   );
+  const products = sorters[sort] ? [...matching].sort(sorters[sort]) : matching;
   const updateFilter = (event) => {
     const { name, value } = event.target;
     setFilters((current) => ({ ...current, [name]: value }));
   };
   const tabsRef = useRef(null);
   const columns = Math.min(Math.max(Number(section.settings?.columns) || 4, 2), 6);
-  const gridColumns = columns === 2 ? "grid-cols-2" : columns === 3 ? "grid-cols-2 lg:grid-cols-3" : columns === 5 ? "grid-cols-2 lg:grid-cols-5" : columns === 6 ? "grid-cols-2 lg:grid-cols-6" : "grid-cols-2 lg:grid-cols-4";
 
   // keep the selected pill in view when it changes
   useEffect(() => {
@@ -48,114 +61,101 @@ export default function Shop({ section = {} }) {
       });
   }, [category]);
 
+  // Each category is pictured with one of its own products.
+  const tiles = categories.map((name) => {
+    const items = name === "All products" ? allProducts : allProducts.filter((product) => product.category === name);
+    const cover = name === "All products" ? section.image || section.mobileImage || items.at(-1)?.image : items.find(({ image }) => image)?.image;
+    return { name, count: items.length, cover };
+  });
+  const link = section.link || "";
+  const buttonHref = /^\/(collections|products)(\/|$)/i.test(link) || !link ? "#shop" : link;
+
   return (
-    <section
-      id="shop"
-      className="bg-[#fffdfa] px-[7%] py-12 max-sm:px-4 max-sm:py-8 max-[1025px]:px-[20px]"
-    >
-      {(section.image || section.mobileImage) && <picture>
-        {section.mobileImage && <source media="(max-width: 767px)" srcSet={section.mobileImage} />}
-        <img src={section.image || section.mobileImage} alt={section.title || "Beige collection"} className="mb-7 h-48 w-full object-cover sm:h-64" loading="lazy" />
-      </picture>}
-      <div className="mb-7 flex items-end justify-between gap-4 max-sm:flex-col max-sm:items-start">
-        <div>
-          <p className="mb-2 text-[10px] font-bold tracking-[0.2em] text-mocha">
-            {section.subtitle || "EVERYDAY CARE, CURATED"}
-          </p>
-
-          <h2 className="font-serif text-[clamp(24px,3vw,36px)] font-normal leading-tight text-[#4e3b29]">
-            {section.title || "Your daily essentials"}
-          </h2>
+    <section id="shop" className="scroll-mt-[72px] bg-white py-14 max-sm:py-10">
+      <div className="page-shell">
+        <div className="mb-8 max-w-2xl">
+          <p className="eyebrow">{section.subtitle || "Everyday care, curated"}</p>
+          <h2 className="section-title mt-2">{section.title || "Your daily essentials"}</h2>
+          <p className="mt-2 text-[16px] leading-relaxed text-muted">{section.description || "Skin first. Care always."}</p>
         </div>
 
-        <p className="font-serif text-sm italic text-muted">
-          {section.description || "Skin first. Care always."}
-        </p>
-      </div>
+        {allProducts.length > 0 && (
+          <div ref={tabsRef} role="group" aria-label="Product categories"
+            className="no-scrollbar mb-8 flex snap-x gap-4 overflow-x-auto py-1 max-sm:-mx-4 max-sm:scroll-px-4 max-sm:gap-3 max-sm:px-4">
+            {tiles.map(({ name, count, cover }) => {
+              const active = category === name;
+              return (
+                <button key={name} type="button" data-active={active} aria-pressed={active} onClick={() => onCategory(name)}
+                  className={`flex min-w-[200px] flex-1 snap-start items-center gap-3.5 rounded-2xl border p-2.5 pr-4 text-left transition sm:max-w-[320px] ${active ? "border-mocha bg-cream" : "border-line bg-white hover:border-mocha"}`}>
+                  {cover ? <img src={sizedImage(cover, 200)} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />
+                    : <span className="size-16 shrink-0 rounded-xl bg-sand" />}
+                  <span><b className="block text-[15px] font-semibold text-ink">{name}</b>
+                    <span className="text-[13px] text-muted">{count} {count === 1 ? "product" : "products"}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        {/* Category tabs: wrap on desktop, swipe row at 880px and below */}
-        <div
-          ref={tabsRef}
-          className="flex flex-wrap items-center gap-2 max-[880px]:w-full max-[880px]:min-w-0 max-[880px]:snap-x max-[880px]:flex-nowrap max-[880px]:overflow-x-auto max-[880px]:overscroll-x-contain max-[880px]:pb-1 max-[880px]:[scrollbar-width:none] max-[880px]:[&::-webkit-scrollbar]:hidden"
-        >
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              data-active={category === c}
-              onClick={() => onCategory(c)}
-              className={`rounded-full border px-5 py-1.5 text-[14px] transition-colors max-[880px]:shrink-0 max-[880px]:snap-start max-[880px]:whitespace-nowrap ${
-                category === c
-                  ? "border-mocha bg-mocha text-white"
-                  : "border-line bg-white text-ink hover:border-mocha"
-              }`}
-            >
-              {c}
-            </button>
-          ))}
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <label className="field flex flex-1 items-center gap-2 max-sm:basis-full sm:max-w-[340px]">
+            <Search size={18} strokeWidth={1.8} className="shrink-0 text-muted" />
+            <input type="search" placeholder="Search products" aria-label="Search products" value={search}
+              onChange={(event) => onSearch(event.target.value)} className="w-full bg-transparent outline-none placeholder:text-muted" />
+          </label>
+          <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters((shown) => !shown)} className="field flex items-center gap-2 font-medium">
+            <SlidersHorizontal size={16} />Filters{activeFilters > 0 && ` (${activeFilters})`}
+          </button>
+          <select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value)} className="field max-sm:flex-1">
+            <option value="">Featured</option>
+            <option value="price_low">Price: low to high</option>
+            <option value="price_high">Price: high to low</option>
+            <option value="rating">Top rated</option>
+          </select>
+          <p role="status" className="ml-auto text-[14px] text-muted max-sm:w-full">{products.length} {products.length === 1 ? "product" : "products"}</p>
         </div>
 
-        <label className="flex w-full max-w-[220px] items-center gap-2 border-b border-line pb-2 text-muted max-[1102px]:mt-[20px] max-sm:max-w-full">
-          <Search size={20} strokeWidth={2} />
-
-          <input
-            placeholder="Find your favourite"
-            aria-label="Search products"
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-            className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-muted"
-          />
-        </label>
-      </div>
-
-      <details className="mb-6 border border-line bg-white p-3 text-sm">
-        <summary className="cursor-pointer font-medium">Filter products</summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {tagFilters.map(({ key, label }) => {
-            const options = [...new Set(allProducts.flatMap((product) => product[key]))].sort();
-            return (
-              <label key={key}>
-                {label}
-                <select name={key} value={filters[key]} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
-                  <option value="">Any</option>
-                  {options.map((tag) => <option key={tag} value={tag}>{displayTag(tag)}</option>)}
+        {showFilters && (
+          <div className="mb-8 rounded-2xl bg-cream p-5">
+            <div className="grid grid-cols-2 gap-4 text-[14px] font-medium lg:grid-cols-5">
+              {tagFilters.map(({ key, label }) => {
+                const options = [...new Set(allProducts.flatMap((product) => product[key]))].sort();
+                return (
+                  <label key={key}>{label}
+                    <select name={key} value={filters[key]} onChange={updateFilter} className="field mt-1.5 w-full font-normal capitalize">
+                      <option value="">Any</option>
+                      {options.map((tag) => <option key={tag} value={tag}>{displayTag(tag)}</option>)}
+                    </select>
+                  </label>
+                );
+              })}
+              <label>Maximum price
+                <select name="maxPrice" value={filters.maxPrice} onChange={updateFilter} className="field mt-1.5 w-full font-normal">
+                  <option value="">Any price</option>
+                  {[300, 500, 1000, 1500, 2000].map((amount) => <option key={amount} value={amount}>{money(amount)}</option>)}
                 </select>
               </label>
-            );
-          })}
-          <label>Maximum price (₹)
-            <select name="maxPrice" value={filters.maxPrice} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
-              <option value="">Any price</option>
-              {[500, 1000, 1500, 2000].map((amount) => <option key={amount} value={amount}>{money(amount)}</option>)}
-            </select>
-          </label>
-          <label>Minimum rating
-            <select name="rating" value={filters.rating} onChange={updateFilter} className="mt-1 w-full border border-line p-2">
-              <option value="">Any rating</option>
-              {[3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}
-            </select>
-          </label>
-        </div>
-        <button type="button" onClick={() => setFilters(defaultFilters)} className="mt-3 underline">Clear filters</button>
-      </details>
-
-      <div className={`grid ${gridColumns} gap-x-5 gap-y-7 max-sm:gap-x-3 max-sm:gap-y-5`}>
-        {products.length > 0 ? (
-          products.map((p) => (
-            <ProductCard
-              key={p.id}
-              product={p}
-              saved={wishlist.includes(String(p.id))}
-            />
-          ))
-        ) : (
-          <p className="col-span-full py-12 text-center text-sm text-muted">
-            No products found. Try another search or category.
-          </p>
+              <label>Minimum rating
+                <select name="rating" value={filters.rating} onChange={updateFilter} className="field mt-1.5 w-full font-normal">
+                  <option value="">Any rating</option>
+                  {[3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}
+                </select>
+              </label>
+            </div>
+            <button type="button" onClick={() => setFilters(defaultFilters)} className="mt-4 text-[14px] font-medium text-mocha underline underline-offset-4">Clear filters</button>
+          </div>
         )}
+
+        <div className={`grid ${gridColumns[columns]} gap-x-6 gap-y-10 max-sm:gap-x-3.5 max-sm:gap-y-8`}>
+          {products.map((product) => <ProductCard key={product.id} product={product} saved={wishlist.includes(String(product.id))} />)}
+          {products.length === 0 && (
+            <p className="col-span-full py-16 text-center text-[16px] text-muted">
+              {allProducts.length ? "No products found. Try another search, category or filter." : "Loading products…"}
+            </p>
+          )}
+        </div>
+        {section.buttonText && buttonHref !== "#shop" && <div className="mt-10 text-center"><a href={buttonHref} className="btn-outline">{section.buttonText}</a></div>}
       </div>
-      {section.buttonText && <a href={/^\/(collections|products)(\/|$)/i.test(section.link || "") ? "#shop" : section.link || "#shop"} className="mt-8 inline-block border-b border-mocha pb-2 text-xs text-ink">{section.buttonText}</a>}
     </section>
   );
 }

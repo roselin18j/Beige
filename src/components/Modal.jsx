@@ -37,6 +37,8 @@ export default function Modal({
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const previousFocus = document.activeElement;
     const dialog = dialogRef.current;
     dialog.focus();
@@ -58,6 +60,7 @@ export default function Modal({
     };
     dialog.addEventListener("keydown", handleKey);
     return () => {
+      document.body.style.overflow = previousOverflow;
       dialog.removeEventListener("keydown", handleKey);
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
@@ -100,15 +103,15 @@ export default function Modal({
 
   const sizeClasses = {
     sm: "max-w-sm",
-    md: "max-w-lg",
-    lg: "max-w-3xl",
+    md: "max-w-2xl",
+    lg: "max-w-4xl",
     xl: "max-w-5xl",
     full: "max-w-7xl",
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 max-sm:items-end max-sm:p-0"
       onClick={onClose}
     >
       <div
@@ -126,7 +129,7 @@ export default function Modal({
           transform: `translate(${position.x}px, ${position.y}px)`,
           transition: dragging ? "none" : "transform 200ms ease",
         }}
-        className={`relative w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden rounded-2xl bg-[#FFFDF9] shadow-2xl`}
+        className={`relative w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden rounded-3xl max-sm:rounded-b-none bg-[#FFFDF9] shadow-2xl`}
       >
         {children}
       </div>

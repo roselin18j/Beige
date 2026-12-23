@@ -1,51 +1,38 @@
 import { useEffect, useState } from "react";
-import { UserRound, Heart, ShoppingBag, Menu, X } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { UserRound, Heart, ShoppingBag, Menu, X, Sparkles, ScanFace } from "lucide-react";
+import { Link } from "react-router-dom";
 import { selectIsLogin } from "../redux/slices/authSlices.jsx";
 import { useSelector } from "react-redux";
 import { useAppContext } from "../context/AppContext.jsx";
 
-const headerNav = {
-  SkinCare: "Skin care",
-  BodyCare: "Body care",
-  HairCare: "Hair care",
-  Makeup: "Makeup",
-  Nails: "Nails",
-  Perfume: "Perfume",
-};
-
 function Logo({ className = "" }) {
   return (
-    <Link
-      to="/"
-      className={`whitespace-nowrap font-serif font-light leading-none tracking-[1px] text-mocha ${className}`}
-    >
+    <Link to="/" className={`shrink-0 font-serif leading-none text-mocha ${className}`} aria-label="Beige home">
       Beige
-      <span className="mt-[9px] ml-1 block text-center font-sans text-[10px] max-[991px]:text-[8px] tracking-[2px]">
-        YOUR DAILY RITUALS
-      </span>
+      <span className="mt-1.5 block font-sans text-[10px] font-medium tracking-[0.16em]">YOUR DAILY RITUALS</span>
     </Link>
   );
 }
 
+function CountBadge({ count }) {
+  if (!count) return null;
+  return <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-mocha px-1 text-[11px] font-semibold text-white">{count}</span>;
+}
+
+const iconButton = "relative flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-cream";
+
 export default function Header() {
-  const { bagCount, wishlist, open, aiAvailability } = useAppContext();
-  const wishCount = wishlist.length;
+  const { bagCount, wishlist, open, aiAvailability, categories, category, setCategory } = useAppContext();
   const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = useNavigate();
-  const closeMenu = () => setMenuOpen(false);
   const isLogin = useSelector(selectIsLogin);
+  const closeMenu = () => setMenuOpen(false);
 
-
-  const goToShop = () => {
+  // The menu lists only categories that have products.
+  const goToCategory = (name) => {
     closeMenu();
-    // wait for the drawer to start closing so the scroll feels smooth
-    setTimeout(() => {
-      document.getElementById("shop")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 150);
+    setCategory(name);
+    // Wait for the drawer to start closing so the scroll feels smooth.
+    setTimeout(() => document.getElementById("shop")?.scrollIntoView({ block: "start" }), 150);
   };
 
   const openModal = (name) => {
@@ -53,19 +40,21 @@ export default function Header() {
     open(name);
   };
 
-  // lock page scroll while the drawer is open
+  const aiLinks = [
+    aiAvailability?.skinEnabled && { modal: "skinTest", label: "Skin & hair test", icon: ScanFace },
+    aiAvailability?.lookEnabled && { modal: "tryOn", label: "AI Look Advisor", icon: Sparkles },
+  ].filter(Boolean);
+
+  // Lock page scroll while the drawer is open.
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
+    return () => { document.body.style.overflow = ""; };
   }, [menuOpen]);
 
-  // close with Escape, and when the screen grows to desktop size
+  // Close with Escape, and when the screen grows to desktop size.
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && setMenuOpen(false);
+    const onKey = (event) => event.key === "Escape" && setMenuOpen(false);
     const onResize = () => window.innerWidth >= 1024 && setMenuOpen(false);
-
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
@@ -76,199 +65,83 @@ export default function Header() {
 
   return (
     <>
-      {/* Announcement bar */}
-      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 bg-mocha px-3 py-3 text-center text-[12px] tracking-[0.08em] text-white sm:text-[13px]">
-        A little beauty, delivered.
-        <span className="text-[#e7d9ca]">
-          Complimentary shipping on orders ₹1,499+
-        </span>
-      </div>
+      <p className="bg-mocha px-4 py-2.5 text-center text-[13px] text-white">
+        Complimentary shipping on orders ₹1,499+
+      </p>
 
-      {/* Main header */}
-      <header className="flex items-center justify-between gap-4 border-b border-line bg-white px-4 py-4 max-md:px-[4] max-sm:px-[5px] max-md:gap-2 sm:py-5">
-        <Logo className="text-[25px] max-lg:mr-auto sm:text-[34px]" />
+      <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+        <div className="page-shell flex h-[72px] items-center justify-between gap-6 max-sm:h-16">
+          <Logo className="text-[30px] max-sm:text-[26px]" />
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-[20px] lg:flex">
-          {Object.entries(headerNav).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={goToShop}
-              className="text-[13px] font-thin text-[#322a23] transition-colors hover:text-rose"
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        {/* Actions */}
-        <div className="flex items-center gap-3 sm:gap-[18px]">
-          <button
-            type="button"
-            onClick={() => open("accountModal")}
-            aria-label="Login / Register"
-            className="flex items-center gap-2 text-sm text-ink"
-          >
-            <UserRound size={20} strokeWidth={1.5} />
-          </button>
-
-          <Link to="/rewards" className="hidden rounded-full border border-line px-3 py-2 text-xs font-medium text-mocha transition hover:bg-cream sm:inline-flex">
-            Offers &amp; rewards
-          </Link>
-
-
-          <span className="hidden sm:inline max-md:hidden" onClick={() => navigate("/login")} >Login / Register</span>
-
-
-          <button
-            type="button"
-            aria-label="Wishlist"
-            onClick={() => open("wishlistModal")}
-            className="flex items-center gap-[7px] text-xs text-ink"
-          >
-            <Heart size={21} strokeWidth={1.5} />
-            {wishCount > 0 && <span>{wishCount}</span>}
-          </button>
-
-          <button
-            type="button"
-            aria-label="Open bag"
-            onClick={() => open("cart")}
-            className="flex items-center gap-[7px] text-xs text-ink"
-          >
-            <ShoppingBag size={19} strokeWidth={1.5} />
-            <span>
-              <span className="hidden sm:inline">Bag </span>(<b>{bagCount}</b>)
-            </span>
-          </button>
-        </div>
-
-        {/* Burger (mobile / tablet) - right side */}
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-          className="-mr-2 rounded-full p-2 text-ink transition hover:bg-cream lg:hidden"
-        >
-          <Menu size={24} strokeWidth={1.5} />
-        </button>
-      </header>
-
-      {/* Info strip */}
-      <div className="flex flex-wrap items-center justify-center gap-x-[30px] gap-y-2 border-b border-[#ded4c5] bg-[#f0e5d3] px-[5%] py-[13px] text-[13px] max-[991px]:gap-3 max-[500px]:gap-4">
-        <span className="text-[#7d6d58] max-[500px]:hidden">Get to know your everyday care</span>
-
-        {aiAvailability?.skinEnabled && <button
-          type="button"
-          onClick={() => open("skinTest")}
-          className="text-sm font-medium text-ink underline underline-offset-[5px]"
-        >
-          Skin &amp; hair test
-        </button>}
-
-        {aiAvailability?.lookEnabled && <button
-          type="button"
-          onClick={() => open("tryOn")}
-          aria-label="Open AI Look Advisor"
-          className="text-sm font-medium text-ink underline underline-offset-[5px]"
-        >
-          AI Look Advisor
-        </button>}
-      </div>
-
-      {/* =============================
-          SIDE DRAWER (below lg)
-      ============================= */}
-      <div
-        className={`fixed inset-0 z-[60] lg:hidden ${menuOpen ? "visible" : "invisible delay-300"
-          }`}
-        aria-hidden={!menuOpen}
-      >
-        {/* Overlay */}
-        <div
-          onClick={closeMenu}
-          className={`absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${menuOpen ? "opacity-100" : "opacity-0"
-            }`}
-        />
-
-        {/* Panel */}
-        <aside
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu"
-          className={`absolute inset-y-0 right-0 flex w-[85%] max-w-[320px] flex-col bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${menuOpen ? "translate-x-0" : "translate-x-full"
-            }`}
-        >
-          {/* Drawer header */}
-          <div className="flex items-center justify-between border-b border-line px-5 py-4">
-            <Logo className="text-[26px]" />
-
-            <button
-              type="button"
-              onClick={closeMenu}
-              aria-label="Close menu"
-              className="rounded-full p-2 text-ink transition hover:bg-cream"
-            >
-              <X size={22} strokeWidth={1.5} />
-            </button>
-          </div>
-
-          {/* Drawer links */}
-          <nav className="flex-1 overflow-y-auto px-5 py-2">
-            {Object.entries(headerNav).map(([key, label], i) => (
-              <button
-                key={key}
-                type="button"
-                onClick={goToShop}
-                style={{ transitionDelay: menuOpen ? `${80 + i * 40}ms` : "0ms" }}
-                className={`block w-full border-b border-line py-4 text-left text-[15px] text-ink transition-all duration-300 hover:text-rose ${menuOpen
-                  ? "translate-x-0 opacity-100"
-                  : "translate-x-3 opacity-0"
-                  }`}
-              >
-                {label}
+          <nav aria-label="Shop" className="hidden items-center gap-1 lg:flex">
+            {categories.map((name) => (
+              <button key={name} type="button" onClick={() => goToCategory(name)} aria-current={category === name || undefined}
+                className={`rounded-full px-3.5 py-2 text-[14px] transition hover:bg-cream ${category === name ? "font-semibold text-mocha" : "text-ink"}`}>
+                {name}
               </button>
             ))}
-
-            <div className="mt-6 space-y-3">
-              <Link
-                to="/rewards"
-                onClick={closeMenu}
-                className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
-              >
-                Coupons, offers &amp; referrals
-              </Link>
-
-              {aiAvailability?.skinEnabled && <button
-                type="button"
-                onClick={() => openModal("skinTest")}
-                className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
-              >
-                Skin &amp; hair test
-              </button>}
-
-              {aiAvailability?.lookEnabled && <button
-                type="button"
-                onClick={() => openModal("tryOn")}
-                className="block w-full rounded-md bg-[#f0e5d3] px-4 py-3 text-left text-sm font-medium text-ink"
-              >
-                AI Look Advisor
-              </button>}
-            </div>
+            <Link to="/rewards" className="rounded-full px-3.5 py-2 text-[14px] text-ink transition hover:bg-cream">Offers</Link>
+            {aiLinks.map(({ modal, label, icon: Icon }) => (
+              <button key={modal} type="button" onClick={() => open(modal)}
+                className="ml-1 flex items-center gap-1.5 rounded-full bg-cream px-3.5 py-2 text-[14px] font-medium text-mocha transition hover:bg-sand">
+                <Icon size={16} strokeWidth={1.7} />{label}
+              </button>
+            ))}
           </nav>
 
-          {/* Drawer footer */}
-          <div className="border-t border-line px-5 py-4">
-            <button
-              type="button"
-              onClick={() => openModal("accountModal")}
-              className="flex w-full items-center justify-center gap-2 bg-mocha py-3 text-xs font-medium tracking-wide text-white"
-            >
-              <UserRound size={16} strokeWidth={1.5} />
-              Login / Register
+          <div className="flex items-center gap-1 max-sm:gap-0">
+            {isLogin ? (
+              <button type="button" onClick={() => open("accountModal")} aria-label="My account" className={iconButton}>
+                <UserRound size={21} strokeWidth={1.5} />
+              </button>
+            ) : (
+              <Link to="/login" aria-label="Login / Register" className={iconButton}>
+                <UserRound size={21} strokeWidth={1.5} />
+              </Link>
+            )}
+            <button type="button" aria-label={`Wishlist, ${wishlist.length} saved`} onClick={() => open("wishlistModal")} className={iconButton}>
+              <Heart size={21} strokeWidth={1.5} /><CountBadge count={wishlist.length} />
             </button>
+            <button type="button" aria-label={`Open bag, ${bagCount} items`} onClick={() => open("cart")} className={iconButton}>
+              <ShoppingBag size={21} strokeWidth={1.5} /><CountBadge count={bagCount} />
+            </button>
+            <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen} className={`${iconButton} -mr-2 lg:hidden`}>
+              <Menu size={23} strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Side drawer (below lg) */}
+      <div className={`fixed inset-0 z-[60] lg:hidden ${menuOpen ? "visible" : "invisible delay-300"}`} aria-hidden={!menuOpen}>
+        <div onClick={closeMenu} className={`absolute inset-0 bg-black/40 transition-opacity duration-300 ${menuOpen ? "opacity-100" : "opacity-0"}`} />
+        <aside role="dialog" aria-modal="true" aria-label="Menu"
+          className={`absolute inset-y-0 right-0 flex w-[86%] max-w-[340px] flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "translate-x-full"}`}>
+          <div className="flex h-16 items-center justify-between border-b border-line px-5">
+            <Logo className="text-[26px]" />
+            <button type="button" onClick={closeMenu} aria-label="Close menu" className={`${iconButton} -mr-2`}><X size={22} strokeWidth={1.5} /></button>
+          </div>
+          <nav className="flex-1 overflow-y-auto px-5 py-3">
+            {categories.map((name) => (
+              <button key={name} type="button" onClick={() => goToCategory(name)}
+                className="flex min-h-[52px] w-full items-center border-b border-line text-left text-[16px] text-ink">
+                {name}
+              </button>
+            ))}
+            <Link to="/rewards" onClick={closeMenu} className="flex min-h-[52px] items-center text-[16px] text-ink">Offers &amp; rewards</Link>
+            <div className="mt-4 space-y-3">
+              {aiLinks.map(({ modal, label, icon: Icon }) => (
+                <button key={modal} type="button" onClick={() => openModal(modal)}
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl bg-cream px-4 text-[15px] font-medium text-mocha">
+                  <Icon size={19} strokeWidth={1.6} />{label}
+                </button>
+              ))}
+            </div>
+          </nav>
+          <div className="border-t border-line p-5">
+            {isLogin
+              ? <button type="button" onClick={() => openModal("accountModal")} className="btn-primary w-full"><UserRound size={17} />My account</button>
+              : <Link to="/login" onClick={closeMenu} className="btn-primary w-full"><UserRound size={17} />Login / Register</Link>}
           </div>
         </aside>
       </div>

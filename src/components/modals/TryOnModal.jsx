@@ -161,7 +161,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
         });
     }
     refreshLooks();
-    const interval = window.setInterval(refreshLooks, 30000);
+    const interval = window.setInterval(refreshLooks, 300000);
     window.addEventListener("focus", refreshLooks);
     return () => {
       active = false;
@@ -549,7 +549,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
             <button
               type="button"
               onClick={() => setLivePreview("palette")}
-              className="border border-mocha px-4 py-2 text-sm"
+              className="rounded-full border border-mocha px-4 py-2 text-sm"
             >
               Try live shades
             </button>
@@ -993,7 +993,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
             {/* CHANGED: expanded summary panel */}
             <div className="flex flex-col">
               <span className="px-3 py-2 text-xs text-ink">AI analysis</span>
-              <div className="m-2 mt-0 h-[min(210px,24vh)] overflow-y-auto rounded-sm bg-white px-3 py-2 text-[11px] leading-4 text-ink">
+              <div className="m-2 mt-0 h-[min(210px,24vh)] overflow-y-auto rounded-sm bg-white px-3 py-2 text-xs leading-4 text-ink">
                 {loading ? (
                   <p className="text-center text-xs text-muted">
                     Analyzing your makeup...
