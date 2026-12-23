@@ -62,7 +62,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
   const [catalog, setCatalog] = useState([]);
   const [recipes, setRecipes] = useState([]);
   const [lookCategories, setLookCategories] = useState([]);
-  const [look, setLook] = useState("category:everyday");
+  const [look, setLook] = useState("");
   const [bank, setBank] = useState(null);
   const [photoRetentionDays, setPhotoRetentionDays] = useState(null);
   const [referenceSettings, setReferenceSettings] = useState(null);
@@ -92,7 +92,6 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
 
-  // LOG-20: count each step reached, for the drop-off report.
   useEffect(() => {
     aiAnalyze.event("look", "started");
   }, []);
@@ -137,15 +136,24 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
             ? answer.categories
             : [];
           setLookCategories(visible);
+          // setLook((current) => {
+          //   const valid = current.startsWith("recipe:")
+          //     ? answer.recipes.some(({ slug }) => current === `recipe:${slug}`)
+          //     : visible.some(({ key }) => current === `category:${key}`);
+          //   return valid
+          //     ? current
+          //     : visible.length
+          //       ? `category:${visible[0].key}`
+          //       : "";
+          // });
           setLook((current) => {
-            const valid = current.startsWith("recipe:")
-              ? answer.recipes.some(({ slug }) => current === `recipe:${slug}`)
-              : visible.some(({ key }) => current === `category:${key}`);
-            return valid
-              ? current
-              : visible.length
-                ? `category:${visible[0].key}`
-                : "";
+            const valid = answer.recipes.some(
+              ({ slug }) => current === `recipe:${slug}`,
+            );
+            if (valid) return current;
+            return answer.recipes.length
+              ? `recipe:${answer.recipes[0].slug}`
+              : "";
           });
         })
         .catch(() => {
@@ -724,7 +732,7 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
             approximate.
           </p>
 
-          <label className="mb-4 block text-sm text-ink">
+          {/* <label className="mb-4 block text-sm text-ink">
             Look
             <select
               value={look}
@@ -771,8 +779,54 @@ export default function TryOnModal({ onGenerate, aiAvailable = true }) {
                 </optgroup>
               )}
             </select>
+          </label> */}
+
+          <label className="mb-4 block text-sm text-ink">
+            Look
+            <select
+              value={look}
+              onChange={(event) => {
+                setLook(event.target.value);
+                setResult(null);
+              }}
+              className="ml-3 rounded border border-line bg-white p-2"
+            >
+              {recipes.length === 0 && <option value="">Everyday</option>}
+
+              {lookCategories.map(({ key, name }) => {
+                const looks = recipes.filter(
+                  ({ category }) => category === key,
+                );
+                return (
+                  looks.length > 0 && (
+                    <optgroup key={key} label={name}>
+                      {looks.map((recipe) => (
+                        <option
+                          key={recipe.slug}
+                          value={`recipe:${recipe.slug}`}
+                        >
+                          {recipe.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                );
+              })}
+
+              {lookCategories.length === 0 && recipes.length > 0 && (
+                <optgroup label="Beige look tutorials">
+                  {recipes.map((recipe) => (
+                    <option key={recipe.slug} value={`recipe:${recipe.slug}`}>
+                      {recipe.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
           </label>
 
+
+          
           {selectedRecipe && bank && referenceSwatches.length > 0 && (
             <div className="mb-4 rounded border border-line bg-white p-3 text-sm">
               <h3 className="font-medium">
